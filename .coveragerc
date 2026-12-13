@@ -1,0 +1,12 @@
+# Settings for `python -m pytest --cov` (SDLC report 6.3: coverage is measured,
+# and the measured figure is reported rather than a target).
+# Migrations are generated code and are left out.
+
+[run]
+source = accounts, workflows, audit, config
+branch = True
+omit = */migrations/*
+
+[report]
+show_missing = True
+skip_covered = True

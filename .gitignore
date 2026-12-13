@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local config and data: never commit
+.env
+.env.*
+!.env.example
+*.sqlite3
+*.sqlite3-journal
+*.db
+staticfiles/
+
+# Keys and certificates
+*.pem
+*.key
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Tools
+.ruff_cache/

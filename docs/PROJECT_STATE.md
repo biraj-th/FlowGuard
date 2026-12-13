@@ -1,0 +1,595 @@
+# FlowGuard project state
+
+A running record of what exists after each build day: files, API routes, test status and open items. **Append a section at the end of every day; never rewrite earlier sections.** Days 1 and 2 were back-filled on Day 3, when this file was introduced.
+
+Project root: `/mnt/project-files/FlowGuard/`. Internal layout follows the SDLC report (section 5.2): `config/`, `accounts/`, `workflows/`, `audit/` (from Day 5), `tests/`.
+
+---
+
+## Current snapshot (end of Day 9)
+
+This snapshot and the two tables below it are refreshed each day; the per-day sections further down are append-only.
+
+| | |
+|---|---|
+| Last completed day | **Day 9**: PostgreSQL as the default database, OpenAPI documentation (`/api/docs/`), filtering and pagination; first, the Day 8 follow-ups: nobody acts on two steps of a request, a complete Finance team in the demo data, built-in role names frozen |
+| Tests (PostgreSQL 16, the default) | 324 passed |
+| Tests (SQLite, `DATABASE=sqlite`) | 319 passed, 5 skipped (PostgreSQL-only: 3 concurrency tests, the double-click race, the UTF-8 check) |
+| Coverage (`python -m pytest --cov`) | 97% branch coverage on PostgreSQL, 96% on SQLite |
+| Mutation check (`python scripts/mutation_check.py`) | 69 of 69 deliberate breakages caught (copies run on SQLite); 2 PostgreSQL-only rules broken by hand and caught |
+| Workflows (`seed_demo`) | Leave approval; Expense approval (claims above NPR 50,000 go on to FINANCE) |
+| Demo users (`seed_demo`) | 8: admin, alice, bob, carol, dave, frank, fiona (Finance manager, also FINANCE), grace (FINANCE) |
+| Database | PostgreSQL from `POSTGRES_*` environment variables (must be UTF-8); `DATABASE=sqlite` for a local file |
+| API documentation | Swagger UI at `/api/docs/`, OpenAPI 3 schema at `/api/schema/` |
+| Migrations | `accounts.0001_initial`, `workflows.0001_initial`, `workflows.0002_requesthistory`, `audit.0001_initial` (none added on Day 9) |
+| Next | Day 10: Docker Compose (web + db), `.env`, README. Waiting for "continue for day 10". Decisions open (day09_walkthrough): serving Swagger UI's static files in production (WhiteNoise recommended), keeping the schema public. Still open: external anchor, keyed hash, request reconciliation. |
+
+### All API routes so far
+
+| Method | Route | Access | Since |
+|---|---|---|---|
+| POST | `/api/auth/token/` | anyone (10/min per IP) | Day 1 |
+| POST | `/api/auth/token/refresh/` | holder of a refresh token | Day 1 |
+| GET | `/api/me/` | authenticated | Day 1 |
+| GET | `/api/workflows/` | authenticated (non-admins: active only); paginated (Day 9) | Day 2 |
+| POST | `/api/workflows/` | ADMIN role | Day 2 |
+| GET | `/api/workflows/{id}/` | authenticated | Day 2 |
+| GET | `/api/requests/` | authenticated: own; MANAGER also own team's; FINANCE/ADMIN all (Day 4); paginated, filtered by `?status=&workflow=&created_after=&created_before=` within that scope (Day 9) | Day 3 |
+| POST | `/api/requests/` | a role allowed on the workflow's first step; must carry every field the workflow's conditions read (Day 8) | Day 3 |
+| GET | `/api/requests/{id}/` | can see it (else 404) | Day 3 |
+| POST | `/api/requests/{id}/transition/` | can see it + allowed role + object rules (Day 4); stores `comment`; a manager's own request is reviewed by ADMIN (Day 5); the request's amount or data picks the route, 400 `no_condition_matched` if none fits (Day 8); 403 `not_permitted_on_request` for anyone who already acted on an earlier step (Day 9) | Day 3 |
+| GET | `/api/requests/{id}/history/` | can see it (else 404) | Day 4 |
+| GET | `/api/audit/` | ADMIN role (whole chain, in order); paginated (Day 9) | Day 5 |
+| GET | `/api/audit/{sequence}/` | ADMIN role (one entry, by its place in the chain) | Day 5 |
+| GET | `/api/audit/verify/` | ADMIN role (recompute the chain; first broken entry, if any) | Day 6 |
+| GET | `/api/schema/` | anyone (OpenAPI 3 schema; YAML, `?format=json` for JSON) | Day 9 |
+| GET | `/api/docs/` | anyone (Swagger UI, report 4.5) | Day 9 |
+| — | `/admin/` | Django staff | Day 1 |
+
+PUT, PATCH and DELETE are not offered on workflows or requests (405). Only GET is offered on history and on the audit trail (405 otherwise, TC17).
+
+Since Day 9 every list answers `{"count", "next", "previous", "results"}`: `?page=`, `?page_size=` (20 by default, at most 100). A request's `/history/` is a plain list. Filters apply to `GET /api/requests/` only, never to a detail, transition or history URL.
+
+Command line (Day 6): `python manage.py verify_audit_chain` (exit status 1 when the chain is broken).
+
+Every route above has a row in `tests/test_permissions.py::ROUTES` (who gets which status). A new route fails `test_every_api_route_has_an_access_rule` until it has one (Day 7).
+
+### Deviations from the SDLC report (for your decision)
+
+| # | Deviation | Day | Why |
+|---|---|---|---|
+| 1 | `Role.name` is a validated free code, not a fixed list of 4 | 1 | NFR6: a new workflow may need a new role without a code change |
+| 2 | Login rate limit (10/min per IP) | 1 | Brute-force brake; not in the report |
+| 3 | No PUT/PATCH/DELETE on workflows | 2 | Report lists GET/POST only; edits need versioning |
+| 4 | Workflow lock + "Copy as new workflow" | 3 | Protects in-flight requests; adds no model or endpoint |
+| 5 | Creator roles derived from the first step's roles | 3 | Same result as "employee creates" for leave; data-driven |
+| 6 | ~~`comment` accepted but not stored until Day 4~~ | 3 | **Resolved Day 4**: stored on `RequestHistory` |
+| 7 | Doc names `DAY1_*`/`DAY2_*` kept; `day0X_*` from Day 3 | 3 | Naming rule started on Day 3; old files left in place |
+| 8 | Nobody reviews their own request, whatever their role | 4 | Report is silent; separation of duties (Day 1 LATENT-02) |
+| 9 | A draft (initial state) is moved on by its creator only | 4 | Stops a teammate submitting your draft; report is silent |
+| 10 | A role not in `ROLE_SCOPE` reaches its holder's own requests only | 4 | Deny by default (NFR2); report lists only 4 roles |
+| 11 | Audit hash covers the fields as one canonical JSON list, not `a \|\| b \|\| c` | 5 | Literal concatenation lets digits slide between fields (day05_bugs DESIGN-01) |
+| 12 | Chain writers serialised by a PostgreSQL advisory lock, not a lock on the latest row | 5 | The report's row lock lost 5 of 8 concurrent writers (day05_bugs BUG-01) |
+| 13 | A manager's own request (past the draft) is reviewed by ADMIN | 5 | Your decision after Day 4: one manager per team; report is silent |
+| 14 | Audit payload values that are not plain JSON are stored as strings (`"85000.00"`) | 5 | A stored payload must hash the same after a round trip on SQLite and PostgreSQL |
+| 15 | `GET /api/audit/` and `/api/audit/{sequence}/` added on Day 5 (report 4.5 lists them, no day given) | 5 | Makes the trail visible; TC17 needs a route that answers 405 |
+| 16 | Users, teams, roles and a user's Django groups/permissions are audited; email and password recorded only as "changed" | 6 | FR8 "key record"; closes Day 5 LATENT-01; an append-only log can never forget a value |
+| 17 | `GET /api/audit/verify/` answers 200 with `valid: false`, plus `broken_at`, an error code and a message | 6 | Report gives no response format; a broken chain is a finding, not a failed request |
+| 18 | `manage.py verify_audit_chain` command added | 6 | Report 4.1: services reusable from a command-line tool; lets cron raise the alarm |
+| 19 | `tests/` has 13 files (11 on Day 7; `test_api_docs.py` and `test_listing.py` on Day 9), not the report's 4 (5.2); `test_history.py` merged into `test_transitions.py` | 7, 9 | The report's four names hold exactly their four concerns; one `test_audit.py` would be about 900 lines and workflow-definition tests would have no home |
+| 20 | `scripts/mutation_check.py` added; test strength measured by deliberate breakages, not only coverage (6.3) | 7 | 96% coverage hid 11 untested rules, one a security rule |
+| 21 | The route is chosen before the role check (report 4.3 checks roles first) | 8 | Otherwise a wrong-role user can get 400 "no condition matched" instead of 403 when routes need different roles |
+| 22 | Two routes that both fit: 409 `workflow_misconfigured`, not "first candidate" (4.3) | 8 | "First" would depend on row ids; valid definitions can no longer overlap (25) |
+| 23 | A request must carry every field its workflow's conditions read (400 at creation) | 8 | An expense without an amount would stall at the manager with no route |
+| 24 | `evaluate_condition()` is in `workflows/conditions.py`, not `services.py` (5.2) | 8 | One module owns the condition format; `services.py` imports it |
+| 25 | Twin transitions must give every value exactly one route, checked when the workflow is defined | 8 | `<` / `>` at the limit would strand exactly 50,000; `<=` / `>=` would give it two routes |
+| 26 | Deleting a role that any transition allows is refused (`ProtectedError`; admin shows "cannot delete") | 8 | Day 7 FIND-01: the deletion stranded requests for good; your go-ahead on Day 8 |
+| 27 | Whoever has already moved a request on cannot act on it again (403 `not_permitted_on_request`) | 9 | Day 8 FIND-02: one person holding MANAGER and FINANCE approved both steps of a claim |
+| 28 | EMPLOYEE, MANAGER, FINANCE and ADMIN cannot be renamed; the admin shows their names read-only | 9 | Team scope and escalation find these roles by name; a rename silently stranded requests |
+| 29 | `seed_demo` creates 8 users: fiona (Finance manager, also FINANCE) and grace (FINANCE) added | 9 | Day 8 FIND-01; with rule 27 every demo claim needs two different finance-side people |
+| 30 | `DATABASE=sqlite` keeps a SQLite fallback (report 5.1: PostgreSQL); any other value stops the project | 9 | A quick try without a server; a typo must never fall back silently |
+| 31 | A system check (`flowguard.E001`) refuses a PostgreSQL database that is not UTF-8, before `migrate` | 9 | Day 7 ENV-01: a SQL_ASCII database failed with a 500 on the first non-English name |
+| 32 | `GET /api/schema/` added (report 4.5 lists only `/api/docs/`); open to anyone | 9 | The Swagger page reads the schema from it |
+| 33 | Swagger UI's files are served by FlowGuard (`drf-spectacular-sidecar`), not a CDN; the page does not keep tokens | 9 | Works offline; no third-party script next to the tokens |
+| 34 | Every list is paginated (requests, workflows, audit trail; 20 per page, at most 100); a request's history is not | 9 | FR11 names request lists only; an unbounded audit list grows forever |
+| 35 | Filter parameters: `status` (exact state name), `workflow` (whole-number id), `created_after` / `created_before` (calendar days in UTC, ISO dates only, inclusive); a value that names nothing gives an empty list, a malformed one a 400 | 9 | FR11 names status, workflow and date but no parameters; `10/01/2026` would otherwise be read as 1 October |
+| 36 | Filters apply to the request list only, never to detail, transition or history URLs | 9 | DRF would otherwise turn `/api/requests/5/?status=APPROVED` into a 404; 404 must mean "not visible to you" (4.5) |
+
+Not a deviation: the model is still named `Request`, as the report says (the rename to `ApprovalRequest` was declined on Day 3).
+
+---
+
+## Day 1: setup, custom User, Team, Role, JWT login
+
+**Files added**
+
+```
+.env.example  .gitignore  manage.py  pytest.ini  requirements.txt
+config/__init__.py  config/settings.py  config/urls.py  config/asgi.py  config/wsgi.py
+accounts/__init__.py  accounts/apps.py  accounts/models.py  accounts/admin.py
+accounts/serializers.py  accounts/views.py  accounts/urls.py
+accounts/migrations/__init__.py  accounts/migrations/0001_initial.py
+accounts/management/__init__.py  accounts/management/commands/__init__.py
+accounts/management/commands/seed_demo.py
+tests/__init__.py  tests/conftest.py  tests/test_auth.py  tests/test_accounts.py
+scripts/smoke_day1.py
+docs/DAY1_WALKTHROUGH.md  docs/DAY1_BUGS.md
+```
+
+**API routes added:** `POST /api/auth/token/`, `POST /api/auth/token/refresh/`, `GET /api/me/`, `/admin/`
+
+**Tests at end of day:** 26 passed
+
+---
+
+## Day 2: Workflow, State, Transition (allowed roles), Request
+
+**Files added**
+
+```
+accounts/permissions.py
+workflows/__init__.py  workflows/apps.py  workflows/models.py  workflows/conditions.py
+workflows/services.py  workflows/definitions.py  workflows/serializers.py
+workflows/views.py  workflows/urls.py  workflows/admin.py
+workflows/migrations/__init__.py  workflows/migrations/0001_initial.py
+tests/test_workflow_definition.py  tests/test_workflow_models.py
+tests/test_workflow_api.py  tests/test_workflow_admin.py
+scripts/smoke_day2.py
+docs/DAY2_WALKTHROUGH.md  docs/DAY2_BUGS.md
+```
+
+**Files changed:** `config/settings.py`, `config/urls.py`, `accounts/management/commands/seed_demo.py`, `tests/conftest.py`
+
+**API routes added:** `GET /api/workflows/`, `POST /api/workflows/`, `GET /api/workflows/{id}/`
+
+**Tests at end of day:** 86 passed
+
+---
+
+## Day 3: transition API with role checks
+
+**Files added**
+
+```
+workflows/permissions.py
+workflows/signals.py
+tests/test_transitions.py
+tests/test_permissions.py
+scripts/smoke_day3.py
+docs/day03_walkthrough.md
+docs/day03_bugs.md
+docs/PROJECT_STATE.md
+```
+
+**Files changed**
+
+```
+workflows/services.py      perform_transition(), error classes, workflow_is_locked(), copy_workflow()
+workflows/serializers.py   RequestCreateSerializer, TransitionInputSerializer, RequestSerializer
+workflows/views.py         RequestViewSet
+workflows/urls.py          "requests" route
+workflows/admin.py         lock-aware inlines, lock status, "Copy as new workflow" action
+workflows/apps.py          ready() registers signals
+tests/conftest.py          org / leave_request / as_user fixtures, REQUESTS + act(), fast test hasher
+tests/test_workflow_models.py, tests/test_workflow_admin.py   lock tests
+tests/test_accounts.py     @pytest.mark.real_hasher on the PBKDF2 test
+pytest.ini                 real_hasher marker
+.gitignore                 .ruff_cache/
+```
+
+**API routes added**
+
+```
+GET  /api/requests/
+POST /api/requests/
+GET  /api/requests/{id}/
+POST /api/requests/{id}/transition/
+```
+
+**Migrations added:** none
+
+**Tests at end of day:** 142 passed, 1 skipped, 2 xfailed (SQLite); 143 passed, 2 xfailed (PostgreSQL 16 sandbox)
+
+**Code review:** Day 3 application code went from 480 to 407 added lines (−15%) with zero regressions.
+
+**Open items handed to Day 4:** cross-team approval (TC07), self-approval, storing `comment` (`RequestHistory`), data-driven visibility.
+
+---
+
+## Day 4: object-level checks and request history
+
+**Files added**
+
+```
+workflows/migrations/0002_requesthistory.py
+tests/test_history.py
+scripts/smoke_day4.py
+docs/day04_walkthrough.md
+docs/day04_bugs.md
+```
+
+**Files changed**
+
+```
+workflows/models.py        RequestHistory; STATE_NAME_MAX_LENGTH shared with State.name
+workflows/permissions.py   ROLE_SCOPE, team-scoped visible_requests(), refusal(), may_act()
+workflows/services.py      perform_transition(..., comment=""): object check, NotPermittedOnRequest (403), history row
+workflows/serializers.py   TransitionInputSerializer (ModelSerializer), object-aware available_transitions, RequestHistorySerializer
+workflows/views.py         comment passed to the engine; history action
+workflows/admin.py         read-only RequestHistoryInline on the request page
+accounts/serializers.py    UserSummarySerializer ({id, username})
+tests/test_permissions.py  xfail markers removed; object-level tests
+tests/test_transitions.py  race test uses two managers of the same team; checks history
+docs/PROJECT_STATE.md      this section; snapshot, routes and deviations refreshed
+```
+
+**API routes added**
+
+```
+GET  /api/requests/{id}/history/
+```
+
+**API routes changed**
+
+```
+GET  /api/requests/                   managers see their own team only (was: all teams)
+GET  /api/requests/{id}/              same narrowing: another team's request is 404 (TC07)
+POST /api/requests/{id}/transition/   object-level 403 (code not_permitted_on_request); comment stored
+```
+
+**Migrations added:** `workflows.0002_requesthistory`
+
+**Tests at end of day:** 181 passed, 1 skipped (SQLite); 182 passed (PostgreSQL 16.15 sandbox). The two Day 3 strict-xfail tests pass without markers. 13/13 mutations caught. Smoke scripts Days 1 to 4: 38/38.
+
+**Code review:** Day 4 application code went from 174 to 168 added lines (−3%), net 137 to 131 (−4%), with zero regressions. Main gains: one source for the permission policy, no duplicated length limits.
+
+**Open items handed on:** a team's only manager cannot get their own request approved (decision needed); teamless requests reachable by no manager; actor's team and acting roles not recorded (Day 5 audit payload); `ROLE_SCOPE` is code; no owner action after submission; finance and admin see all drafts; history editable until Day 5; history unpaginated until Day 9; race test still PostgreSQL-only.
+
+**Decision after Day 4 (13 Dec 2026, revised the same day):** each team has exactly one manager, so a manager's own request is approved by the role above them. Option B (a second manager per team) is **dropped**; no seed change was made.
+
+- When the creator of a request holds MANAGER, its review steps (the transitions that allow MANAGER) are performed by **ADMIN** instead. There is no hierarchy model, so ADMIN is the role above a manager.
+- The self-approval block stays: an ADMIN never reviews their own request.
+- ADMIN still cannot approve an ordinary employee's request (Day 3's role matrix keeps `admin approve -> 403`).
+- Trade-off to record in the Day 5 docs: ADMIN both defines workflows and approves managers' requests, so one account holds both powers for that case.
+- To be built and tested as the first step of Day 5. **Implemented on Day 5** (deviation 13).
+
+---
+
+## Day 5: ADMIN escalation and hash-chained audit log
+
+**Done when:** every action creates a chained entry. **Met:** creating a workflow, creating a request and every transition each append one `AuditEntry` linked to the one before it, in the same transaction as the action.
+
+**Files added**
+
+```
+audit/__init__.py
+audit/apps.py
+audit/models.py                 AuditEntry, AppendOnlyQuerySet, AuditImmutableError
+audit/services.py               canonical_json, plain, sha256_json, entry_hash, write_entry (advisory lock on PostgreSQL)
+audit/serializers.py            AuditEntrySerializer
+audit/views.py                  AuditEntryViewSet (read-only, IsAdminRole, lookup by sequence)
+audit/urls.py
+audit/admin.py                  read-only AuditEntryAdmin
+audit/migrations/__init__.py
+audit/migrations/0001_initial.py
+tests/test_audit.py             39 tests
+scripts/smoke_day5.py           20 live checks, recomputes every hash client-side
+docs/day05_walkthrough.md
+docs/day05_bugs.md
+```
+
+**Files changed**
+
+```
+accounts/permissions.py     IsAdminRole; IsAdminRoleOrReadOnly now extends it
+config/settings.py          "audit" in INSTALLED_APPS
+config/urls.py              audit routes under /api/
+workflows/permissions.py    ESCALATE_TO, effective_roles()
+workflows/services.py       escalation in the role check; write_entry() in create_workflow, create_request (now atomic), perform_transition
+workflows/serializers.py    available_transitions uses effective_roles(); WorkflowSerializer.create passes the actor
+workflows/views.py          prefetch creators' roles; perform_create passes the actor
+workflows/admin.py          "Copy as new workflow" records who copied
+tests/test_permissions.py   escalation tests; self-approval now 403 role_not_permitted (needs ADMIN)
+tests/test_history.py       query count 5 -> 6
+tests/test_transitions.py   list query count 4 -> 5
+scripts/smoke_day4.py       bob's own approval: expects 403 (now needs ADMIN)
+docs/PROJECT_STATE.md       this section; snapshot, routes and deviations refreshed
+```
+
+**API routes added**
+
+```
+GET  /api/audit/                ADMIN role; POST is 405
+GET  /api/audit/{sequence}/     ADMIN role; PUT, PATCH, DELETE are 405 (TC17)
+```
+
+**API routes changed**
+
+```
+POST /api/requests/{id}/transition/   on a request whose creator holds MANAGER, past the draft:
+                                      MANAGER steps need ADMIN (403 role_not_permitted otherwise)
+GET  /api/requests/, /{id}/           available_transitions follows the same rule
+POST /api/workflows/, /api/requests/  now also write an audit entry
+```
+
+**Migrations added:** `audit.0001_initial`
+
+**Audited actions:** `workflow.created`, `request.created`, `request.transitioned`. Not yet audited: user, team and role changes; workflow edits in the admin site.
+
+**Tests at end of day:** 220 passed, 3 skipped (SQLite); 223 passed (PostgreSQL 16.15 sandbox). 18/18 mutations caught. Smoke scripts Days 1 to 5: 59/59 on a fresh database, 0 server 500s. Clean-room rebuild: 220 passed, 3 skipped.
+
+**Code review:** Day 5 application code went from 266 to 262 added lines (−2%), net 251 to 237 (−6%), with zero regressions. Creating a request: 17 to 14 queries (Day 4: 10). `QuerySet.update()` on audit entries is now refused.
+
+**Key finding:** the report's chain lock (lock the latest row) lost 5 of 8 concurrent writers on PostgreSQL, and 6 of 8 on an empty chain. Replaced by an advisory lock; 5/5 runs pass.
+
+**Open items handed on:** user, team and role changes not audited (decision: recommended as Day 6's first step); workflow edits in the admin site not audited; ADMIN defines workflows, approves managers' requests and reads the trail; a full rewrite is undetectable without anchoring; one global chain lock; free text kept forever; `/api/audit/` unpaginated until Day 9; the database user can still UPDATE/DELETE audit rows; concurrency tests PostgreSQL-only. Day 4 items closed: a manager's own request (ADMIN reviews it), acting team and roles (in the audit payload).
+
+---
+
+## Day 6: account auditing, chain verification and tamper demonstration
+
+**Done when:** editing a database row makes verification report the broken link. **Met:** editing any column of an entry is reported at that entry; deleting one is reported at the next (TC12, TC13, TC14), in tests and live on SQLite and PostgreSQL.
+
+**Files added**
+
+```
+accounts/signals.py                                audit handlers for users, teams, roles and their links
+audit/middleware.py                                audit_actor_middleware, current_actor()
+audit/management/__init__.py
+audit/management/commands/__init__.py
+audit/management/commands/verify_audit_chain.py    command-line check, exit 1 when broken
+tests/test_audit_accounts.py                       21 tests
+tests/test_tamper.py                               28 tests (TC12, TC13, TC14, known limits)
+scripts/tamper_demo.py                             live demonstration: edits rows in SQL, verifies, restores
+docs/day06_walkthrough.md
+docs/day06_bugs.md
+```
+
+**Files changed**
+
+```
+accounts/models.py                          SavedInTransaction mixin on Team, Role, User
+accounts/apps.py                            ready() connects the signal handlers
+accounts/management/commands/seed_demo.py   a new user is saved once (one user.created entry)
+audit/services.py                           verify_chain(), _link_problem()
+audit/views.py                              verify action
+config/settings.py                          audit.middleware.audit_actor_middleware
+tests/test_audit.py                         5 tests adjusted for account entries
+tests/test_auth.py                          throttle test pins its own rate
+scripts/smoke_day5.py                       entry 1 may be role.created
+docs/PROJECT_STATE.md                       this section; snapshot, routes and deviations refreshed
+```
+
+**API routes added**
+
+```
+GET  /api/audit/verify/     ADMIN role; 200 with {"valid", "checked", "last_hash"} or
+                            {"valid": false, "checked", "broken_at", "error", "detail"}; POST is 405
+```
+
+**Command added:** `python manage.py verify_audit_chain`
+
+**Migrations added:** none
+
+**New audit actions:** `user.created/changed/deleted`, `team.created/changed/deleted`, `role.created/changed/deleted`, `user.roles_added/removed`, `user.groups_added/removed`, `user.user_permissions_added/removed`. Actor: the signed-in user of the web request, empty for `seed_demo`, `createsuperuser` and the shell.
+
+**Tests at end of day:** 269 passed, 3 skipped (SQLite); 272 passed (PostgreSQL 16.15 sandbox). 19/19 mutations caught. Live on a fresh database, SQLite and PostgreSQL: smoke Days 1 to 5 all passed (59/59 on SQLite), tamper demo 8/8, 0 server 500s. Clean-room rebuild: 269 passed, 3 skipped.
+
+**Code review:** Day 6 application code went from 183 to 188 added lines (+3%), net 172 to 177 (+3%). The review made the code longer, not shorter: it removed a wasted query at every admin sign-in (2 to 1), stopped false "role removed" entries, replaced an abstract base that leaked its Meta, removed a line a mutation proved redundant, and added a missing test for the genesis link.
+
+**Measured:** verification takes about 15 µs per entry (1.4 s for 100,000 entries on SQLite, 1.6 s on PostgreSQL). Creating a user costs 10 queries instead of 3; the suite runs 60 to 100% longer.
+
+**Open items handed on:** deleting the newest entries or rewriting a suffix with recomputed hashes is not detected (pinned by tests; needs an external anchor); the hash has no key; business tables (request state) are not protected by the chain; nobody is alerted unless verification is scheduled; verification is linear (~15 s per million entries); deleting a role strips it from locked workflows (now audited, not blocked); `QuerySet.update()`, `team.members.add()`, `bulk_create()`, `loaddata` and raw SQL bypass the account audit; group permission changes and admin workflow edits are not audited; an empty `LOGIN_THROTTLE_RATE` breaks login. Day 5 items closed: role, team and user changes are audited.
+
+---
+
+## Day 7: tests for permissions, transitions and tampering
+
+**Done when:** about 15 to 20 tests pass. **Met** (it was already met on Day 3, so the day measured test strength instead): 249 passed, 3 skipped on SQLite; 252 passed on PostgreSQL. Deliberate breakages caught: 33 of 44 with the Day 6 suite, **44 of 44** now.
+
+**Files added**
+
+```
+.coveragerc                      settings for `python -m pytest --cov` (report 6.3)
+scripts/mutation_check.py        44 deliberate breakages, each run against the full suite in a throwaway copy
+docs/day07_walkthrough.md
+docs/day07_bugs.md
+```
+
+**Files changed**
+
+```
+requirements.txt                    pytest-cov==7.1.0, coverage==7.18.0
+tests/test_permissions.py           ROUTES table (every /api/ route x 8 callers), 405 for every other method,
+                                    every served route must be in the table; ACTION_TABLE (2 creators x 4 states
+                                    x 8 people x 3 actions, plus the action list); special cases (46 -> 61 tests)
+tests/test_transitions.py           lifecycle over HTTP (history, audit, verify), typed errors, TC16 for each step,
+                                    history tests from test_history.py, role-deletion known gap (20 -> 23)
+tests/test_tamper.py                known limit: editing a request in its own table (28 -> 24)
+tests/test_audit.py                 access, TC16, TC17 tests moved to the tables / test_transitions.py (39 -> 29)
+tests/test_auth.py                  TC03 and a 405 test moved to the route table (14 -> 12)
+tests/test_workflow_api.py          access and 405 tests moved to the route table (13 -> 7)
+tests/test_workflow_definition.py   initial-and-final, self-loop, duplicate transition (25 -> 28)
+tests/test_workflow_models.py       admin-side transition checks: out of a final state, to itself (25 -> 27)
+tests/test_workflow_admin.py        one long line wrapped
+docs/PROJECT_STATE.md               this section; snapshot and deviations (19, 20) refreshed
+```
+
+**Files removed**
+
+```
+tests/test_history.py               21 tests: 6 moved to test_transitions.py, 15 covered by the tables and the lifecycle test
+```
+
+**Application code changed:** none. **Migrations added:** none (`makemigrations --check`: no changes).
+
+**API routes added:** none. **API routes changed:** none. Every existing route now has a row in `tests/test_permissions.py::ROUTES`:
+
+```
+POST /api/auth/token/                  POST /api/auth/token/refresh/        GET /api/me/
+GET  /api/workflows/                   POST /api/workflows/                 GET /api/workflows/{id}/
+GET  /api/requests/                    POST /api/requests/                  GET /api/requests/{id}/
+POST /api/requests/{id}/transition/    GET  /api/requests/{id}/history/
+GET  /api/audit/                       GET  /api/audit/verify/              GET /api/audit/{sequence}/
+```
+
+**Commands added:** `python -m pytest --cov`, `python scripts/mutation_check.py [ids]` (exit 1 if any breakage survives).
+
+**Tests at end of day:** 249 passed, 3 skipped (SQLite); 252 passed (PostgreSQL 16.15 sandbox). 272 tests became 252: 65 removed as duplicates of a table row or merged, 45 added, 7 moved. Branch coverage 96% to 97% (SQLite and PostgreSQL). Mutation check 33/44 to 44/44; PostgreSQL-only breakages (row lock, chain lock) 2/2 on PostgreSQL. Clean-room rebuild: 249 passed, 3 skipped. ruff clean on every file changed today.
+
+**Code review:** test code 1,972 non-blank lines before and after the review (−5, +5): a duplicate helper, an unused alias and a hand-built set removed; explicit steps instead of a clever loop. Against Day 6: +31 lines (+1.6%) for 20 fewer tests and 11 more rules defended. `scripts/mutation_check.py`: 162 lines first draft, 175 lint-clean (a formatter would have made it 391).
+
+**Key finding:** the Day 6 suite never tested that a finance manager (MANAGER + FINANCE) cannot approve another team's leave, nor that a new route gets an access rule. The code was right in both cases; nothing would have noticed if it stopped being right.
+
+**Open items handed on:** deleting a role in use strands its requests permanently, even if the role is re-created (pinned; recommended fix first thing on Day 8); a request edited in its own table and tail deletion/rewrite of the chain still pass verification (pinned); both tables cover the leave workflow only (Day 8 must add the expense workflow); mutants are hand-written (mechanical run recommended for Day 11); PostgreSQL-only tests skip locally until Day 9; the database must be UTF-8 (day07_bugs ENV-01); admin list pages for teams and users untested.
+
+---
+
+## Day 8: expense workflow with amount-based routing to finance
+
+**Done when:** two workflows run without changes to the engine code. **Met:** the expense workflow is data (`workflows/definitions.py`), and `test_expense_lifecycle_on_a_workflow_posted_as_json` POSTs it to `/api/workflows/` as plain JSON and runs report 3.4 end to end. The engine gained one general ability (choosing between transitions by condition); nothing in it names expenses, finance or the limit.
+
+**First step (your go-ahead):** deleting a role that any transition allows is refused (Day 7 FIND-01).
+
+**Files added**
+
+```
+docs/day08_walkthrough.md
+docs/day08_bugs.md
+```
+
+**Files changed**
+
+```
+workflows/conditions.py              evaluate_condition(), input_errors(), route_errors(), field_type_errors();
+                                     condition_errors() refuses NaN and text values on amount
+workflows/services.py                choose_transition() and may_take() (one decision for engine and action list);
+                                     NoConditionMatched (400) replaces ConditionsNotSupported (501);
+                                     create_request() checks input_errors(); validate_definition() checks routes;
+                                     transitions_allowing()
+workflows/serializers.py             available_transitions asks services.may_take()
+workflows/permissions.py             may_act() removed (no caller left)
+workflows/signals.py                 guard_role_in_use (pre_delete on Role)
+workflows/definitions.py             EXPENSE_APPROVAL, FINANCE_LIMIT; BUILT_IN = [LEAVE_APPROVAL, EXPENSE_APPROVAL]
+accounts/admin.py                    RoleAdmin.get_deleted_objects: transitions listed as protected
+accounts/management/commands/seed_demo.py   docstring (creates both workflows)
+tests/conftest.py                    expense_workflow fixture
+tests/test_permissions.py            ACTION_TABLE keyed by (workflow, creator, state), 8 -> 18 situations,
+                                     success cells name the state reached (61 -> 71 tests)
+tests/test_transitions.py            role deletion refused; expense lifecycle (JSON workflow); TC09/TC10 through
+                                     the database; no amount; no route; route before role (23 -> 28)
+tests/test_workflow_definition.py    both built-ins; route gaps/overlaps; mixed types; evaluation; inputs (28 -> 56)
+tests/test_workflow_admin.py         admin refuses to delete a role in use (8 -> 9)
+tests/test_workflow_models.py        seed_demo creates both workflows (27 -> 27)
+scripts/mutation_check.py            44 -> 50 mutants (C1-C8, R1-R2 added; engine anchors moved; P13-P16 retired)
+docs/PROJECT_STATE.md                this section; snapshot, routes and deviations 21-26 refreshed
+```
+
+**Migrations added:** none (`makemigrations --check`: no changes).
+
+**API routes added:** none. **API routes changed (behaviour):**
+
+```
+POST /api/requests/                   400 when a field the workflow's conditions read is missing or of the wrong type
+                                      ("amount is required, as a number: this workflow routes on it.")
+POST /api/requests/{id}/transition/   the request's amount/data picks the route among same-named transitions;
+                                      400 no_condition_matched if none fits; 409 workflow_misconfigured if two do;
+                                      the role and object checks apply to the chosen route
+GET  /api/requests/ and /{id}/        available_transitions computed by the engine's own choose_transition()
+GET  /api/workflows/                  seed_demo data now lists "Expense approval" too
+/admin/accounts/role/                 deleting a role in use shows Django's "cannot delete" page
+```
+
+**Tests at end of day:** 293 passed, 3 skipped (SQLite); 296 passed (PostgreSQL 16 sandbox; the 3 race tests 3 runs in a row). 252 -> 296 tests (2 removed, 46 added). Branch coverage 97% (SQLite 25 lines missed, PostgreSQL 23). Mutation check 50 of 50. Reverse file order: 293 passed, 3 skipped. Live server on a fresh PostgreSQL database with `seed_demo`: report 3.4 end to end with real logins, chain verified; `scripts/smoke_day5.py` all passed. ruff clean on every file changed today.
+
+**Code review:** application code in today's 8 files: 897 non-blank lines on Day 7, 1,113 after the build, 1,118 after the review (+3 for a function list in a docstring; double validation of conditions and a double engine call per action removed). The structural simplification was in the build: the engine's per-candidate bookkeeping became one chosen route, and the action list's separate copy of the permission rules became one call into the engine (5 mutants guarding the copy retired, 1 kept).
+
+**Key findings (open, decisions for you):** one person holding MANAGER and FINANCE can approve the same claim at both steps (FIND-02, pinned in the action table as KNOWN GAP); in the demo data nobody can complete frank's claims, because the Finance team has no manager and frank is the only FINANCE holder (FIND-01); renaming a built-in role silently drops its scope.
+
+**Open items handed on:** route coverage is proven only for twins on one field; strict typing of `data.<key>` values; PostgreSQL-only tests still skip on SQLite until Day 9; external anchor, keyed hash, reconciliation, mechanical mutation run (Day 10 and 11).
+
+
+---
+
+## Day 9: PostgreSQL, OpenAPI documentation, filtering and pagination
+
+**Done when:** the documentation page works and lists filter by status. **Met:** `/api/docs/` rendered in headless Chrome against a live server on PostgreSQL (14 operations, Authorize button, schemas); the schema offers `status`, `workflow`, `created_after`, `created_before`, `page` and `page_size` on `GET /api/requests/`; `test_documentation_page_works_and_lists_filter_by_status` pins it, and `spectacular --validate --fail-on-warn` runs in the suite.
+
+**First (the Day 8 recommendations, as relayed):** nobody acts on two steps of the same request (Day 8 FIND-02); `seed_demo` adds fiona (Finance manager, also FINANCE) and grace (FINANCE) (Day 8 FIND-01); the four built-in role names cannot be renamed.
+
+**Files added**
+
+```
+accounts/checks.py                   system check flowguard.E001: the PostgreSQL database must be UTF-8
+config/pagination.py                 PageNumberPagination: 20 per page, ?page_size= up to 100
+workflows/filters.py                 RequestFilter (status, workflow, created_after, created_before),
+                                     WholeNumberFilter, created_on_or()
+tests/test_api_docs.py               documentation page, schema accuracy, every route documented, no warnings (4)
+tests/test_listing.py                filters, malformed filters, filters on the list only, pagination (14)
+docs/day09_walkthrough.md
+docs/day09_bugs.md
+```
+
+**Files changed**
+
+```
+config/settings.py                   DATABASE=postgresql (default) | sqlite, POSTGRES_* variables, CONN_MAX_AGE and
+                                     health checks; django_filters, drf_spectacular, drf_spectacular_sidecar;
+                                     DEFAULT_PAGINATION_CLASS, DEFAULT_SCHEMA_CLASS; SPECTACULAR_SETTINGS
+config/urls.py                       api/schema/, api/docs/
+workflows/views.py                   queryset hints for the schema; @extend_schema on create, transition, history;
+                                     REFUSED response; DjangoFilterBackend + RequestFilter; filter_queryset() (list
+                                     only); "history" prefetch; history unpaginated and unfiltered
+workflows/permissions.py             refusal(): "you already acted on an earlier step of this request"
+audit/views.py                       ChainVerification response described for the schema
+accounts/models.py                   Role.save() refuses renaming EMPLOYEE, MANAGER, FINANCE, ADMIN
+accounts/admin.py                    RoleAdmin.get_readonly_fields(): built-in names read-only
+accounts/apps.py                     imports checks
+accounts/management/commands/seed_demo.py   fiona, grace (8 users)
+requirements.txt                     psycopg[binary]==3.3.10, drf-spectacular==0.30.0,
+                                     drf-spectacular-sidecar==2026.10.1, django-filter==26.2
+.env.example                         POSTGRES_* block, CREATE USER / CREATE DATABASE hint, DATABASE=sqlite option
+tests/test_accounts.py               seed counts (4, 3, 8) and fiona/grace roles; role rename refused; DATABASE typo
+                                     stops the project; UTF-8 check (PostgreSQL) (12 -> 15)
+tests/test_permissions.py            grace in every situation; fiona refused at frank's finance step; routes
+                                     /api/schema/ and /api/docs/; lists read ["results"] (71 -> 75)
+tests/test_transitions.py            double-click race on the four-eyes rule (PostgreSQL); query counts 7;
+                                     skip reasons (28 -> 29)
+tests/test_workflow_admin.py         built-in role names read-only (9 -> 10)
+tests/test_workflow_api.py, tests/test_audit.py   paginated responses; query counts
+scripts/smoke_day2.py ... smoke_day5.py, scripts/tamper_demo.py   lists read ["results"]; smoke_day5 follows `next`
+scripts/mutation_check.py            copies run with DATABASE=sqlite; 50 -> 69 mutants (F1-F4, L1-L9, O1-O6)
+docs/PROJECT_STATE.md                this section; snapshot, routes and deviations 19, 27-36 refreshed
+```
+
+**Migrations added:** none (`makemigrations --check`: no changes).
+
+**API routes added**
+
+```
+GET  /api/schema/                    anyone: OpenAPI 3 schema (YAML; ?format=json for JSON)
+GET  /api/docs/                      anyone: Swagger UI (report 4.5), its files served from /static/
+```
+
+**API routes changed (behaviour)**
+
+```
+GET  /api/requests/                  {"count","next","previous","results"}; ?page=, ?page_size= (max 100);
+                                     ?status=<state name>, ?workflow=<id>, ?created_after=YYYY-MM-DD,
+                                     ?created_before=YYYY-MM-DD (UTC days, inclusive), all within what the caller
+                                     may see; malformed values 400, unknown values an empty list
+GET  /api/workflows/                 paginated
+GET  /api/audit/                     paginated
+POST /api/requests/{id}/transition/  403 not_permitted_on_request: "you already acted on an earlier step of this
+                                     request" (four-eyes rule)
+GET  /api/requests/{id}/, transition, history   query strings no longer filter the lookup
+/admin/accounts/role/<built-in>/     name shown read-only
+```
+
+**Tests at end of day:** 324 passed on PostgreSQL (the default); 319 passed, 5 skipped on SQLite (`DATABASE=sqlite`). Both also in reverse file order. The 4 PostgreSQL race tests 3 runs in a row. 296 -> 324 tests (+27 PostgreSQL). Branch coverage 97% (PostgreSQL, 27 lines missed) and 96% (SQLite, 39). Mutation check 69 of 69 in 4 min 40 s, plus the UTF-8 check and the double-click race broken by hand on PostgreSQL and caught. A fresh virtualenv from `requirements.txt`: same results. Live server on a fresh UTF-8 PostgreSQL database with `seed_demo`: smoke scripts Days 1 to 5 and `tamper_demo.py` all passed; frank's 90,000 claim: fiona approves as manager, fiona refused at finance (403), grace approves. A SQL_ASCII database is refused before `migrate` (`flowguard.E001`). ruff clean on every file changed today.
+
+**Code review:** application code in today's 12 files: 462 code lines at the end of Day 8 (comments and docstrings not counted), 588 after the build, 587 after the review (non-blank lines 630, 799, 805). The review did not shorten the code; it fixed it: `?workflow=1.5` read as workflow 1, list filters turning detail URLs into 404s, `workflow` typed as "number" in the schema, an overstated 400 description; plus one helper for the two date filters and an explicit responses dict.
+
+**Key findings (open, decisions for you):** Swagger UI will be a blank page with `DEBUG=False` until static files are served (WhiteNoise recommended for Day 10); the schema is public (report 4.5); the four-eyes rule rules out future "send back" loops.
+
+**Open items handed on:** page drift and a `COUNT(*)` per page; date filters not index-friendly; connections per gunicorn worker (Day 10); the database user needs CREATEDB for tests only; the rename guard is in `save()` only; external anchor, keyed hash, reconciliation, mechanical mutation run (Days 10 and 11).
