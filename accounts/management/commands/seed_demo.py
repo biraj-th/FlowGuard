@@ -23,6 +23,8 @@ re-synced on every run, so the demo users always match the table below.
 import os
 
 from django.conf import settings
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
@@ -67,14 +69,20 @@ class Command(BaseCommand):
 
     def _resolve_password(self, cli_value: str | None) -> str:
         password = cli_value or os.environ.get("DEMO_PASSWORD")
-        if password:
-            return password
-        if settings.DEBUG:
-            return DEV_DEFAULT_PASSWORD
-        raise CommandError(
-            "Refusing to create demo users with a well-known password while "
-            "DEBUG is off. Pass --password or set DEMO_PASSWORD."
-        )
+        if not password:
+            if settings.DEBUG:
+                return DEV_DEFAULT_PASSWORD
+            raise CommandError(
+                "Refusing to create demo users with a well-known password while "
+                "DEBUG is off. Pass --password or set DEMO_PASSWORD."
+            )
+        # set_password() skips Django's password rules, and this one also
+        # guards the admin superuser (day10_bugs latent 9).
+        try:
+            validate_password(password)
+        except ValidationError as error:
+            raise CommandError("The demo password is too weak: " + " ".join(error.messages)) from error
+        return password
 
     @transaction.atomic
     def handle(self, *args, **options):

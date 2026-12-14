@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlowGuard</title>
+<!--
+  FlowGuard demo client (Day 11; SDLC report 5.1, 5.2, 7): one file, no
+  framework, served at the site root. It only displays what the API decides:
+  the actions offered on a request are the server's available_transitions.
+  Tokens live in this page's memory only, never in storage: reloading the
+  page logs you out. Text from the API is always set with textContent, never
+  parsed as HTML, and the server's Content-Security-Policy runs only the
+  script and style below (config/views.py).
+-->
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 0; color: #1d2433; background: #f5f6f8; }
+  header { display: flex; gap: 1rem; align-items: center; padding: .75rem 1.5rem; background: #1d2433; color: #fff; }
+  header h1 { font-size: 1.15rem; margin: 0; }
+  header a { color: #b9c6ff; }
+  #who { margin-left: auto; }
+  main { max-width: 1200px; margin: 0 auto; padding: 1rem 1.5rem 3rem; }
+  section, .panel { background: #fff; border: 1px solid #dde1e8; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+  h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
+  h3 { font-size: .95rem; margin: 1rem 0 .5rem; }
+  form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+  label { display: flex; flex-direction: column; font-size: .8rem; color: #4a5468; gap: .2rem; }
+  input, select, button { font: inherit; padding: .35rem .55rem; border: 1px solid #b8bfcc; border-radius: 5px; }
+  button { background: #2f5bea; border-color: #2f5bea; color: #fff; cursor: pointer; }
+  button.secondary { background: #fff; color: #2f5bea; }
+  button:disabled { opacity: .45; cursor: default; }
+  .columns { display: grid; grid-template-columns: 3fr 2fr; gap: 1rem; align-items: start; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid #eceef2; }
+  th { color: #4a5468; font-weight: 600; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover, tr.selected { background: #eef2ff; }
+  .state { font-size: .8rem; font-weight: 600; padding: .1rem .45rem; border-radius: 4px; background: #e8ebf1; }
+  .state.APPROVED { background: #dcf5e3; color: #17663a; }
+  .state.REJECTED { background: #fde2e1; color: #9b1c1c; }
+  .pager { display: flex; gap: .5rem; align-items: center; margin-top: .5rem; font-size: .85rem; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0; }
+  dt { color: #4a5468; }
+  dd { margin: 0; }
+  #actions { margin-top: 1rem; }
+  ol { padding-left: 1.2rem; margin: 0; }
+  li { margin-bottom: .35rem; }
+  .muted { color: #6b7385; font-size: .85rem; }
+  .mono { font-family: ui-monospace, monospace; font-size: .8rem; }
+  #message { position: sticky; top: 0; margin: 0 0 1rem; padding: .6rem .9rem; border-radius: 6px; }
+  #message:empty { display: none; }
+  #message.ok { background: #dcf5e3; }
+  #message.error { background: #fde2e1; }
+  .verdict { font-weight: 600; margin-left: 1rem; }
+  @media (max-width: 800px) { .columns { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>FlowGuard</h1>
+  <a href="/api/docs/">API documentation</a>
+  <span id="who"></span>
+  <button id="logout" class="secondary" hidden>Log out</button>
+</header>
+<main>
+  <p id="message" role="status"></p>
+
+  <section id="login-view">
+    <h2>Log in</h2>
+    <form id="login-form">
+      <label>Username <input name="username" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Log in</button>
+    </form>
+    <p class="muted">Demo users: alice, bob, carol, dave, frank, fiona, grace and admin, all with the demo password.</p>
+  </section>
+
+  <div id="app-view" hidden>
+    <div class="columns">
+      <div>
+        <section>
+          <h2>New request</h2>
+          <form id="create-form">
+            <label>Workflow <select name="workflow" id="create-workflow" required></select></label>
+            <label>Title <input name="title" required maxlength="200"></label>
+            <label id="amount-label">Amount (NPR) <input name="amount" type="number" min="0" step="0.01"></label>
+            <button>Create draft</button>
+          </form>
+        </section>
+        <section>
+          <h2>Requests you can see</h2>
+          <form id="filter-form">
+            <label>State <select name="status" id="filter-status"></select></label>
+            <label>Workflow <select name="workflow" id="filter-workflow"></select></label>
+            <button class="secondary">Filter</button>
+          </form>
+          <table>
+            <thead><tr><th>#</th><th>Title</th><th>Workflow</th><th>Amount</th><th>State</th><th>Created by</th></tr></thead>
+            <tbody id="request-rows"></tbody>
+          </table>
+          <div class="pager">
+            <button id="prev" class="secondary">Previous</button>
+            <span id="page-info"></span>
+            <button id="next" class="secondary">Next</button>
+          </div>
+        </section>
+      </div>
+
+      <section id="detail">
+        <h2 id="detail-title">Select a request</h2>
+        <dl id="detail-fields"></dl>
+        <div id="actions" hidden>
+          <form id="action-form">
+            <label>Comment (optional) <input name="comment" maxlength="1000"></label>
+            <span id="action-buttons"></span>
+          </form>
+        </div>
+        <p id="no-actions" class="muted" hidden></p>
+        <h3 id="history-heading" hidden>History</h3>
+        <ol id="history"></ol>
+      </section>
+    </div>
+
+    <section id="audit-view" hidden>
+      <h2>Audit trail (ADMIN)</h2>
+      <button id="verify">Verify the chain</button><span id="verdict" class="verdict"></span>
+      <h3>Newest entries</h3>
+      <table>
+        <thead><tr><th>#</th><th>Time</th><th>Actor</th><th>Action</th><th>Entity</th><th>Hash</th></tr></thead>
+        <tbody id="audit-rows"></tbody>
+      </table>
+    </section>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const session = { access: null, refresh: null, me: null };
+let listPage = 1, selectedId = null, workflows = [];
+
+class ApiError extends Error {
+  constructor(status, body) { super(describe(status, body)); this.status = status; }
+}
+
+// DRF errors come as {"detail": ...}, {"field": ["..."]} or a list; show them as one line.
+// A 429 says when to try again: "Request was throttled. Expected available in 42 seconds."
+function describe(status, body) {
+  if (!body) return `The server answered ${status}.`;
+  if (typeof body.detail === "string") return body.detail;
+  return Object.entries(body).map(([key, value]) => `${key}: ${[].concat(value).join(" ")}`).join("; ");
+}
+
+async function api(method, path, body, retry = true) {
+  const headers = { "Content-Type": "application/json" };
+  if (session.access) headers.Authorization = `Bearer ${session.access}`;
+  const response = await fetch(`/api/${path}`, { method, headers, body: body && JSON.stringify(body) });
+  if (response.status === 401 && retry && session.refresh) {  // access tokens last 15 minutes
+    try {
+      session.access = (await api("POST", "auth/token/refresh/", { refresh: session.refresh }, false)).access;
+    } catch {
+      logout("Your session has expired. Log in again.", true);
+      throw new ApiError(401, { detail: "Session expired." });
+    }
+    return api(method, path, body, false);
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(response.status, data);
+  return data;
+}
+
+function say(text, isError = false) {
+  $("message").textContent = text;
+  $("message").className = isError ? "error" : "ok";
+}
+
+function cell(row, text, className) {
+  const td = row.insertCell();
+  td.textContent = text ?? "";
+  if (className) td.className = className;
+  return td;
+}
+
+function stateBadge(name) {
+  const span = document.createElement("span");
+  span.className = `state ${name}`;
+  span.textContent = name;
+  return span;
+}
+
+const when = (iso) => new Date(iso).toLocaleString();
+const isAdmin = () => session.me.roles.includes("ADMIN");  // shows the audit section; the API enforces it
+
+// --- log in and out --------------------------------------------------------
+
+$("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  try {
+    const { username, password } = form.elements;
+    const tokens = await api("POST", "auth/token/", { username: username.value, password: password.value });
+    Object.assign(session, { access: tokens.access, refresh: tokens.refresh });
+    form.reset();
+    await start();
+  } catch (error) {
+    say(error.status === 401 ? "Wrong username or password." : error.message, true);
+  }
+});
+
+$("logout").addEventListener("click", () => logout("Logged out."));
+
+function logout(text, isError = false) {
+  Object.assign(session, { access: null, refresh: null, me: null });
+  selectedId = null;
+  $("app-view").hidden = $("logout").hidden = true;
+  $("login-view").hidden = false;
+  $("who").textContent = "";
+  say(text, isError);
+}
+
+async function start() {
+  session.me = await api("GET", "me/");
+  const { username, team, roles } = session.me;
+  $("who").textContent = `${username} · ${team ? team.name : "no team"} · ${roles.join(", ") || "no role"}`;
+  workflows = (await api("GET", "workflows/?page_size=100")).results;
+  fillWorkflowSelects();
+  $("login-view").hidden = true;
+  $("app-view").hidden = $("logout").hidden = false;
+  $("audit-view").hidden = !isAdmin();
+  say(`Logged in as ${username}.`);
+  listPage = 1;
+  showDetail(null);
+  await Promise.all([loadRequests(), isAdmin() && loadAudit()]);
+}
+
+// --- requests --------------------------------------------------------------
+
+function fillWorkflowSelects() {
+  const create = $("create-workflow"), filter = $("filter-workflow"), status = $("filter-status");
+  for (const select of [create, filter, status]) select.replaceChildren();
+  filter.add(new Option("All workflows", ""));
+  status.add(new Option("All states", ""));
+  for (const wf of workflows) {
+    create.add(new Option(wf.name, wf.id));
+    filter.add(new Option(wf.name, wf.id));
+  }
+  const states = new Set(workflows.flatMap((wf) => wf.states.map((s) => s.name)));
+  for (const name of [...states].sort()) status.add(new Option(name, name));
+  amountField();
+}
+
+// The amount box is shown only for workflows whose routing reads the amount.
+function amountField() {
+  const wf = workflows.find((w) => String(w.id) === $("create-workflow").value);
+  $("amount-label").hidden = !wf?.transitions.some((t) => t.condition?.field === "amount");
+}
+$("create-workflow").addEventListener("change", amountField);
+
+$("create-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  // form.elements, not form.title: a form's own `title` property would win over the field.
+  const { workflow, title, amount } = event.target.elements;
+  const body = { workflow: Number(workflow.value), title: title.value };
+  if (!$("amount-label").hidden && amount.value) body.amount = amount.value;
+  try {
+    const created = await api("POST", "requests/", body);
+    title.value = amount.value = "";
+    say(`Request #${created.id} created as ${created.current_state}. Submit it to send it for approval.`);
+    listPage = 1;
+    await Promise.all([loadRequests(), showDetail(created.id)]);
+  } catch (error) {
+    say(error.message, true);
+  }
+});
+
+$("filter-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  listPage = 1;
+  loadRequests().catch((error) => say(error.message, true));
+});
+for (const [id, step] of [["prev", -1], ["next", 1]]) {
+  $(id).addEventListener("click", () => {
+    listPage += step;
+    loadRequests().catch((error) => say(error.message, true));
+  });
+}
+
+async function loadRequests() {
+  const query = new URLSearchParams({ page: listPage });
+  for (const name of ["status", "workflow"]) {
+    const value = $("filter-form").elements[name].value;
+    if (value) query.set(name, value);
+  }
+  const data = await api("GET", `requests/?${query}`);
+  const rows = $("request-rows");
+  rows.replaceChildren();
+  for (const r of data.results) {
+    const row = rows.insertRow();
+    row.classList.toggle("selected", r.id === selectedId);
+    cell(row, r.id);
+    cell(row, r.title);
+    cell(row, r.workflow.name);
+    cell(row, r.amount);
+    cell(row, "").append(stateBadge(r.current_state));
+    cell(row, r.created_by.username);
+    row.addEventListener("click", () => showDetail(r.id).catch((error) => say(error.message, true)));
+  }
+  if (!data.results.length) cell(rows.insertRow(), "No requests.", "muted").colSpan = 6;
+  $("page-info").textContent = `${data.count} request(s), page ${listPage}`;
+  $("prev").disabled = !data.previous;
+  $("next").disabled = !data.next;
+}
+
+async function showDetail(id) {
+  selectedId = id;
+  for (const row of $("request-rows").rows) row.classList.toggle("selected", row.cells[0].textContent === String(id));
+  const [r, history] = id === null ? [null, []]
+    : await Promise.all([api("GET", `requests/${id}/`), api("GET", `requests/${id}/history/`)]);
+  if (selectedId !== id) return;  // another row was clicked while this one loaded
+  $("detail-fields").replaceChildren();
+  $("history").replaceChildren();
+  $("actions").hidden = $("no-actions").hidden = $("history-heading").hidden = true;
+  $("detail-title").textContent = r ? `#${r.id} ${r.title}` : "Select a request";
+  if (!r) return;
+  const fields = [["Workflow", r.workflow.name], ["State", stateBadge(r.current_state)], ["Amount", r.amount],
+                  ["Created by", r.created_by.username], ["Created", when(r.created_at)]];
+  for (const [label, value] of fields) {
+    if (value == null) continue;
+    $("detail-fields").append(Object.assign(document.createElement("dt"), { textContent: label }));
+    const dd = document.createElement("dd");
+    dd.append(value);
+    $("detail-fields").append(dd);
+  }
+  // The server decides what this user may do now; the client only shows it.
+  const buttons = $("action-buttons");
+  buttons.replaceChildren();
+  for (const name of r.available_transitions) {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: name });
+    button.addEventListener("click", () => act(r, name));
+    buttons.append(button);
+  }
+  $("actions").hidden = !r.available_transitions.length;
+  $("no-actions").hidden = !$("actions").hidden;
+  $("no-actions").textContent = r.is_final ? "Finished." : "Nothing for you to do on this request now.";
+  $("history-heading").hidden = !history.length;
+  for (const h of history) {
+    const item = document.createElement("li");
+    item.textContent = `${when(h.timestamp)}: ${h.actor.username} ${h.transition} (${h.from_state} → ${h.to_state})`
+      + (h.comment ? ` "${h.comment}"` : "");
+    $("history").append(item);
+  }
+}
+
+// The action buttons do the work; Enter in the comment box must not submit the form.
+$("action-form").addEventListener("submit", (event) => event.preventDefault());
+
+async function act(r, transition) {
+  const comment = $("action-form").elements.comment.value;
+  try {
+    const updated = await api("POST", `requests/${r.id}/transition/`, { transition, comment });
+    $("action-form").reset();
+    say(`#${r.id} ${transition}: ${r.current_state} → ${updated.current_state}.`);
+    await Promise.all([loadRequests(), showDetail(r.id), isAdmin() && loadAudit()]);
+  } catch (error) {
+    say(error.message, true);
+  }
+}
+
+// --- audit trail (ADMIN) ---------------------------------------------------
+
+$("verify").addEventListener("click", async () => {
+  try {
+    const result = await api("GET", "audit/verify/");
+    $("verdict").textContent = result.valid
+      ? `Intact: ${result.checked} entries. Last hash ${result.last_hash.slice(0, 16)}…`
+      : `BROKEN at entry #${result.broken_at}: ${result.detail}`;
+    $("verdict").className = `verdict state ${result.valid ? "APPROVED" : "REJECTED"}`;
+  } catch (error) {
+    say(error.message, true);
+  }
+});
+
+async function loadAudit() {
+  const size = 10;
+  const { count } = await api("GET", "audit/?page_size=1");
+  // The list runs oldest first, so the newest entries are the end of the last page
+  // and, when that page is short, of the one before it.
+  const last = Math.max(1, Math.ceil(count / size));
+  const pages = await Promise.all([last - 1, last].filter((page) => page > 0)
+    .map((page) => api("GET", `audit/?page_size=${size}&page=${page}`)));
+  const entries = pages.flatMap((page) => page.results).slice(-size).reverse();
+  const rows = $("audit-rows");
+  rows.replaceChildren();
+  for (const e of entries) {
+    const row = rows.insertRow();
+    cell(row, e.sequence);
+    cell(row, when(e.timestamp));
+    cell(row, e.actor?.username ?? "system");
+    cell(row, e.action);
+    cell(row, `${e.entity_type} ${e.entity_id}`);
+    cell(row, `${e.hash.slice(0, 12)}…`, "mono");
+  }
+}
+</script>
+</body>
+</html>

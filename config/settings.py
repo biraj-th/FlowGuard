@@ -197,9 +197,10 @@ REST_FRAMEWORK = {
     ),
     # NFR2: deny by default. Any endpoint that should be public must opt out.
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
-    # Brute-force brake on the login endpoint (see accounts.views).
+    # Brute-force brake on the login endpoint (see accounts.views). An empty
+    # LOGIN_THROTTLE_RATE= means the default (it broke every login: day06 LATENT-12).
     "DEFAULT_THROTTLE_RATES": {
-        "login": os.environ.get("LOGIN_THROTTLE_RATE", "10/min"),
+        "login": os.environ.get("LOGIN_THROTTLE_RATE") or "10/min",
     },
     # FR11: every list is paginated (Day 9): {"count", "next", "previous", "results"}.
     "DEFAULT_PAGINATION_CLASS": "config.pagination.PageNumberPagination",

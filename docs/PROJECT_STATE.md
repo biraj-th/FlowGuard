@@ -6,24 +6,27 @@ Project root: `/mnt/project-files/FlowGuard/`. Internal layout follows the SDLC 
 
 ---
 
-## Current snapshot (end of Day 10)
+## Current snapshot (end of Day 11)
 
 This snapshot and the two tables below it are refreshed each day; the per-day sections further down are append-only.
 
 | | |
 |---|---|
-| Last completed day | **Day 10**: Docker Compose (web + db) and README; first, the Day 9 carry-overs: Swagger UI's static files served with DEBUG off (WhiteNoise), production security settings (`DJANGO_HTTPS`), errors logged under gunicorn |
-| Tests (PostgreSQL 16, the default) | 335 passed (also on Python 3.12, the image's version) |
-| Tests (SQLite, `DATABASE=sqlite`) | 330 passed, 5 skipped (PostgreSQL-only: 3 concurrency tests, the double-click race, the UTF-8 check) |
+| Last completed day | **Day 11** (the last day of the plan): bug fixes, clean-up and the demonstration: `scripts/demo.py` (36 checks in seven acts, including tampering in the database) and the demo client at `/` (`frontend/index.html`) |
+| Tests (PostgreSQL 16, the default) | 348 passed |
+| Tests (SQLite, `DATABASE=sqlite`) | 343 passed, 5 skipped (PostgreSQL-only: 3 concurrency tests, the double-click race, the UTF-8 check) |
 | Coverage (`python -m pytest --cov`) | 97% branch coverage on PostgreSQL, 96% on SQLite |
-| Mutation check (`python scripts/mutation_check.py`) | 81 of 81 deliberate breakages caught (copies run on SQLite); 2 PostgreSQL-only rules broken by hand on Day 9 |
+| Mutation check (`python scripts/mutation_check.py`) | 90 of 90 deliberate breakages caught (copies run on SQLite); 2 PostgreSQL-only rules broken by hand on Day 9 |
+| Lint (`ruff check .`) | Clean; rules pinned in `ruff.toml`, `ruff==0.17.7` (Day 11) |
+| Demonstration (`python scripts/demo.py`) | 36 of 36 against Docker in about 5 s; also run by `tests/test_demo.py` against a test server |
 | Workflows (`seed_demo`) | Leave approval; Expense approval (claims above NPR 50,000 go on to FINANCE) |
 | Demo users (`seed_demo`) | 8: admin, alice, bob, carol, dave, frank, fiona (Finance manager, also FINANCE), grace (FINANCE) |
 | Database | PostgreSQL from `POSTGRES_*` environment variables (must be UTF-8); `DATABASE=sqlite` for a local file |
 | Docker (Day 10) | `docker compose up --build`: `web` (Python 3.12, gunicorn 1 process x 4 threads, WhiteNoise, runs as `flowguard`, DEBUG always off; `migrate` and `seed_demo` at start) and `db` (`postgres:16-alpine`, volume `pgdata`; FlowGuard connects as a non-superuser without CREATEDB). API on `127.0.0.1:8000` only; database not published |
-| API documentation | Swagger UI at `/api/docs/` (also from `/`), OpenAPI 3 schema at `/api/schema/` |
-| Migrations | `accounts.0001_initial`, `workflows.0001_initial`, `workflows.0002_requesthistory`, `audit.0001_initial` (none added on Days 9 and 10) |
-| Next | Day 11: bug fixes, clean-up and demonstration script (the demo client at the site root, report 7). Waiting for "continue for day 11". Decisions open (day10_bugs E): demo seed at every container start, how the tamper demo reaches the database in Docker, a second database user for the audit table. Still open: external anchor, keyed hash, request reconciliation. |
+| API documentation | Swagger UI at `/api/docs/` (linked from the demo client), OpenAPI 3 schema at `/api/schema/` |
+| Demo client (Day 11) | `/`: one HTML file, tokens in memory only, Content-Security-Policy allowing its one script and one style by hash |
+| Migrations | `accounts.0001_initial`, `workflows.0001_initial`, `workflows.0002_requesthistory`, `audit.0001_initial` (none added on Days 9 to 11) |
+| Next | The eleven-day plan is complete. Open by decision: external anchor, keyed hash, request reconciliation (left out, Day 11), a second database user for the audit table. Open items: day11_bugs section F. |
 
 ### All API routes so far
 
@@ -46,7 +49,7 @@ This snapshot and the two tables below it are refreshed each day; the per-day se
 | GET | `/api/schema/` | anyone (OpenAPI 3 schema; YAML, `?format=json` for JSON) | Day 9 |
 | GET | `/api/docs/` | anyone (Swagger UI, report 4.5) | Day 9 |
 | — | `/admin/` | Django staff | Day 1 |
-| GET | `/` | anyone: 302 to `/api/docs/` until the demo client (report 7) | Day 10 |
+| GET | `/` | anyone: the demo client (`frontend/index.html`, with a Content-Security-Policy); GET and HEAD only (Day 11; a redirect to `/api/docs/` on Day 10) | Day 10 |
 
 PUT, PATCH and DELETE are not offered on workflows or requests (405). Only GET is offered on history and on the audit trail (405 otherwise, TC17).
 
@@ -54,7 +57,7 @@ Since Day 9 every list answers `{"count", "next", "previous", "results"}`: `?pag
 
 Command line (Day 6): `python manage.py verify_audit_chain` (exit status 1 when the chain is broken).
 
-Every `/api/` route above has a row in `tests/test_permissions.py::ROUTES` (who gets which status). A new route fails `test_every_api_route_has_an_access_rule` until it has one (Day 7). `/` is covered by `tests/test_deployment.py` (Day 10).
+Every `/api/` route above has a row in `tests/test_permissions.py::ROUTES` (who gets which status). A new route fails `test_every_api_route_has_an_access_rule` until it has one (Day 7). `/` is covered by `tests/test_demo.py` (Day 11).
 
 ### Deviations from the SDLC report (for your decision)
 
@@ -106,6 +109,13 @@ Every `/api/` route above has a row in `tests/test_permissions.py::ROUTES` (who 
 | 44 | `requirements.txt` (server, installed in the image) and `requirements-dev.txt` (adds the test tools) | 10 | The image carries no test tools; local setup is now `pip install -r requirements-dev.txt` |
 | 45 | Django logs to the console (INFO; every 500 with its traceback) | 10 | Django's default prints nothing with DEBUG off, so a 500 under gunicorn left no trace |
 | 46 | Static files: `CompressedStaticFilesStorage` (gzip, no hashed names, 60-second browser cache) | 10 | The "Manifest" variant failed 10 tests (DEBUG off without `collectstatic`) |
+| 47 | `/` serves the demo client with a hash-based Content-Security-Policy (replaces deviation 43's redirect) | 11 | Report 7 places the client at the root; the policy is an addition |
+| 48 | The client keeps tokens in memory only; reloading the page logs out | 11 | Storage outlives the page and is readable by any script on the address |
+| 49 | The demonstration is a script with a PASS/FAIL line per check (`scripts/demo.py`), plus the client by hand | 11 | A demonstration that can fail visibly; it also runs inside the test suite |
+| 50 | The demo's tamper act reaches the database through `docker compose exec db psql`, as the database superuser | 11 | The database is not published (day10 FIND-02, decided as recommended) |
+| 51 | `scripts/tamper_demo.py` removed; `scripts/demo.py` act 7 replaces it | 11 | One place that rewrites the audit table; the old one could not reach Docker |
+| 52 | `seed_demo` enforces Django's password rules on `DEMO_PASSWORD` | 11 | One of the demo users is a superuser (day10 latent 9) |
+| 53 | Lint rules pinned in `ruff.toml`, `ruff==0.17.7` in `requirements-dev.txt` | 11 | "Clean" must mean the same on every machine |
 
 Not a deviation: the model is still named `Request`, as the report says (the rename to `ApprovalRequest` was declined on Day 3).
 
@@ -676,3 +686,80 @@ docker compose down / down -v            stop (data kept) / stop and delete the 
 **Key findings (open, decisions for you):** `seed_demo` at every container start creates a superuser with the shared demo password; `scripts/tamper_demo.py` cannot reach the database in Docker (Day 11 demo); FlowGuard's database user still owns, and can rewrite, the audit table.
 
 **Open items handed on:** one server process (in-memory login limit; `migrate` at start would race with replicas); image tags not pinned to digests; no web health check; `.dockerignore` allow-list must grow with new folders (Day 11's demo client); `DJANGO_HTTPS` trusts `X-Forwarded-Proto`; byte-order text sorting in the Alpine database; external anchor, keyed hash, reconciliation.
+
+---
+
+## Day 11: bug fixes, clean-up and the demonstration
+
+**Done when:** the full demonstration runs in five minutes without errors. **Met:** from a no-cache image build and an empty database volume: image 14 s, site root answering 8 s later, `python scripts/demo.py` 36 of 36 checks in 4.2 s (29 s end to end). The demo client in headless Chromium: 16 of 16 checks (alice, bob, grace and admin; an 85,000 claim through manager and finance; chain verified; no console errors or policy violations). Day 11 is the last day of the plan.
+
+**Decisions:** day10_bugs section E taken as recommended (FIND-01 keep `seed_demo` at start; FIND-02 tamper through `docker compose exec db psql`; FIND-03 no second database user now; FIND-04 anchor out of scope). Decision card: the request-against-audit reconciliation check is left out (your choice); the demo shows its consequence.
+
+**Files added**
+
+```
+frontend/index.html                      the demo client: login, create, submit/approve/reject with comment, filters,
+                                         pages, detail and history, ADMIN: verify + the 10 newest audit entries
+config/views.py                          demo_client: serves the page (GET/HEAD) with a Content-Security-Policy
+                                         that allows its one script and one style by SHA-256
+scripts/demo.py                          the demonstration: 7 acts, 36 checks (TC01-TC15, TC17); act 7 edits,
+                                         re-hashes and deletes audit rows through psql and restores them exactly
+ruff.toml                                lint rules: E, F, W, I, B, UP, SIM; line length 120; migrations excluded
+tests/test_demo.py                       the site root and its policy, CRLF, read-only, no HTML parsing/storage/
+                                         other sites, every called path exists; demo.py end to end; wrong password (9)
+docs/day11_walkthrough.md
+docs/day11_bugs.md
+```
+
+**Files changed**
+
+```
+config/urls.py                           "" -> demo_client (was a redirect to /api/docs/)
+config/settings.py                       LOGIN_THROTTLE_RATE: empty means the default (day06 LATENT-12)
+accounts/management/commands/seed_demo.py   validate_password() on DEMO_PASSWORD
+.dockerignore                            + !frontend/index.html
+requirements-dev.txt                     + ruff==0.17.7
+tests/conftest.py                        run_python() and STRONG_KEY, shared by the subprocess tests
+tests/test_accounts.py                   + weak demo passwords refused (3), empty login rate (1); uses run_python
+tests/test_deployment.py                 - root redirect test; + the image lets in the demo client; uses run_python
+tests/test_audit_accounts.py             io.StringIO() instead of /dev/null (Windows)
+scripts/mutation_check.py                81 -> 90 mutants (E1-E9); K7 retargeted to the demo client
+README.md                                the demonstration; the client at /; ruff; 348 tests; troubleshooting rows
+.env.example                             DEMO_PASSWORD must pass Django's password rules
+docs/PROJECT_STATE.md                    this section; snapshot, routes and deviations 47-53 refreshed
+```
+
+**Files removed**
+
+```
+scripts/tamper_demo.py                   replaced by scripts/demo.py act 7 (it could not reach the database in Docker)
+```
+
+**Migrations added:** none.
+
+**API routes changed**
+
+```
+GET  /                                   anyone: the demo client (was: 302 to /api/docs/); POST/PUT -> 405
+```
+
+No `/api/` route changed.
+
+**Commands added**
+
+```
+python scripts/demo.py                   the demonstration against http://127.0.0.1:8000 (Docker); exit status 0 = all passed
+python scripts/demo.py --pause           wait for Enter between acts
+python scripts/demo.py --no-tamper       skip act 7 (no database access, or SQLite)
+python scripts/demo.py --psql "psql -h localhost -U flowguard -d flowguard"   act 7 against a local database
+ruff check .                             lint with the pinned rules
+```
+
+**Tests at end of day:** 348 passed on PostgreSQL (335 → 348); 343 passed, 5 skipped on SQLite. Branch coverage 97% (PostgreSQL), 96% (SQLite). Mutation check 90 of 90 (9 min 6 s). `ruff check .` clean. Against Docker: demo 36 of 36; browser 16 of 16; probes: Enter in the comment box submits nothing, a slow earlier answer no longer mixes into the detail panel, the 11th login in a minute shows "Request was throttled. Expected available in N seconds."
+
+**Code review:** code lines in today's files: 1,096 at the start, 1,676 after the build (+580), 1,671 after the review (+575). `tamper_demo.py` (143) removed; `move()` + `expect()` merged into `step()` (every transition now checked); one helper and one repeated role check removed from the client. The review's main result was three bugs: a restore that was not one transaction, a race in the detail panel, Enter submitting the action form.
+
+**Fixed today (from earlier logs):** empty `LOGIN_THROTTLE_RATE` (day06 LATENT-12); weak `DEMO_PASSWORD` accepted (day10 latent 9); `/dev/null` in two tests (Windows); lint rules unpinned; the tamper demo unreachable in Docker (day10 FIND-02); the image's allow-list and the demo client (day10 latent 4).
+
+**Open items:** the login limit (10 a minute per address) is shared by a whole demo; act 7 needs PostgreSQL and `psql`, and must not run while others use the system; the client's behaviour is tested in a browser by hand only; the hash formula is copied in two scripts; only `/` has a Content-Security-Policy; external anchor, keyed hash, reconciliation, second database user (by decision).
+

@@ -4,30 +4,18 @@ without Docker. With DEBUG off, as in the container: static files are served
 key stops the project, and errors reach the console. Plus the files that run
 inside Linux containers keep LF line endings on a Windows checkout."""
 
-import os
 import re
-import secrets
-import subprocess
-import sys
 
 import pytest
 import yaml
 from django.conf import settings
 from django.core.management import call_command
 
+from config import views
+
+from .conftest import STRONG_KEY, run_python
+
 pytestmark = pytest.mark.django_db
-
-KEY = secrets.token_urlsafe(50)
-
-
-def python(*args: str, **env: str) -> subprocess.CompletedProcess:
-    """Run Python in a new process, as the container would: DEBUG off, a
-    strong key, plus `env`. Settings are read once per process, so other
-    settings need a new one. SQLite, because nothing here needs a database."""
-    env = {**os.environ, "DATABASE": "sqlite", "DJANGO_DEBUG": "False", "DJANGO_SECRET_KEY": KEY, **env}
-    return subprocess.run([sys.executable, *args], env=env, cwd=settings.BASE_DIR,
-                          capture_output=True, text=True, timeout=60, check=False)
-
 
 def test_swagger_ui_and_admin_styles_are_served_with_debug_off(client, settings, tmp_path):
     """The Day 9 carry-over: under gunicorn nothing served /static/, so
@@ -51,12 +39,6 @@ def test_swagger_ui_and_admin_styles_are_served_with_debug_off(client, settings,
     assert get(bundle, accept_encoding="gzip")["Content-Encoding"] == "gzip"
 
 
-def test_the_site_root_opens_the_api_docs(client):
-    response = client.get("/")
-
-    assert (response.status_code, response["Location"]) == (302, "/api/docs/")
-
-
 @pytest.mark.parametrize(("https", "warnings"), [
     ("True", set()),
     # Plain HTTP on localhost (docker compose up): no HTTPS redirect, HSTS or
@@ -65,17 +47,17 @@ def test_the_site_root_opens_the_api_docs(client):
 ])
 def test_deploy_check(https, warnings):
     """`manage.py check --deploy` with the container's settings (DEBUG off)."""
-    result = python("manage.py", "check", "--deploy", DJANGO_HTTPS=https)
+    result = run_python("manage.py", "check", "--deploy", DJANGO_HTTPS=https)
 
     assert result.returncode == 0, result.stderr
     assert set(re.findall(r"\((security\.\w+)\)", result.stderr)) == warnings
 
 
-@pytest.mark.parametrize("key", ["", "replace-me-with-a-long-random-string", KEY[:49]])
+@pytest.mark.parametrize("key", ["", "replace-me-with-a-long-random-string", STRONG_KEY[:49]])
 def test_a_weak_secret_key_stops_the_project_with_debug_off(key):
     """The key signs every JWT; .env.example's placeholder would let anyone
     who read it mint an admin token."""
-    result = python("-c", "import django; django.setup()", DJANGO_SECRET_KEY=key)
+    result = run_python("-c", "import django; django.setup()", DJANGO_SECRET_KEY=key)
 
     assert result.returncode == 1  # a 50-character key passes: test_deploy_check
     assert "DJANGO_SECRET_KEY must be a random string of at least 50 characters" in result.stderr
@@ -84,7 +66,7 @@ def test_a_weak_secret_key_stops_the_project_with_debug_off(key):
 def test_server_errors_reach_the_console_with_debug_off():
     """Django prints errors only when DEBUG is on by default, so a 500 under
     gunicorn left no trace in `docker compose logs web`."""
-    result = python("-c", "import django, logging; django.setup();"
+    result = run_python("-c", "import django, logging; django.setup();"
                     "logging.getLogger('django.request').error('Internal Server Error: /api/x/')")
 
     assert "Internal Server Error: /api/x/" in result.stderr
@@ -116,3 +98,11 @@ def test_compose_keeps_the_database_private_and_debug_off():
     assert "ports" not in db  # reachable from the web container only
     assert web["ports"] == ["127.0.0.1:${WEB_PORT:-8000}:8000"]  # this computer only
     assert web["environment"]["DJANGO_DEBUG"] == "False"
+
+
+def test_the_image_lets_in_the_demo_client():
+    """.dockerignore denies everything not listed: without this line the site
+    root is a 500 in the container and fine everywhere else (Day 11)."""
+    allowed = (settings.BASE_DIR / ".dockerignore").read_text().splitlines()
+
+    assert "!" + views.CLIENT.relative_to(settings.BASE_DIR).as_posix() in allowed

@@ -6,3 +6,5 @@ pytest==9.2.0
 pytest-django==4.14.0
 pytest-cov==7.1.0      # coverage (report 6.3): python -m pytest --cov
 coverage==7.18.0
+
+ruff==0.17.7           # lint: ruff check . (rules in ruff.toml)

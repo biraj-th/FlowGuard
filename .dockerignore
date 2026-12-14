@@ -9,4 +9,5 @@
 !workflows/
 !audit/
 !docker/entrypoint.sh
+!frontend/index.html
 **/__pycache__

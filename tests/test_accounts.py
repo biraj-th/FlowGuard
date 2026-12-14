@@ -1,11 +1,6 @@
 """Day 1 model and seed-command tests."""
 
-import os
-import subprocess
-import sys
-
 import pytest
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
@@ -15,7 +10,7 @@ from django.db import connection
 from accounts.checks import database_is_utf8
 from accounts.models import Role, RoleName, Team, User
 
-from .conftest import PASSWORD
+from .conftest import PASSWORD, run_python
 
 pytestmark = pytest.mark.django_db
 
@@ -107,15 +102,33 @@ def test_seed_demo_refuses_default_password_when_debug_is_off(settings, monkeypa
         call_command("seed_demo")
 
 
+@pytest.mark.parametrize("weak", ["1", "password", "12345678901"])
+def test_seed_demo_refuses_a_weak_password(weak):
+    """Day 11: the demo password is also the admin superuser's, and
+    set_password() skips Django's password rules (day10_bugs latent 9)."""
+    with pytest.raises(CommandError, match="The demo password is too weak"):
+        call_command("seed_demo", password=weak)
+
+    assert not User.objects.exists()
+
+
 def test_an_unknown_database_setting_stops_the_project():
     """DATABASE=postgres (a typo) must fail loudly, not fall back to a SQLite
     file that a container loses on its next restart."""
-    env = {**os.environ, "DATABASE": "postgres", "DJANGO_SETTINGS_MODULE": "config.settings"}
-    result = subprocess.run([sys.executable, "-c", "import django; django.setup()"],
-                            env=env, cwd=settings.BASE_DIR, capture_output=True, text=True)
+    result = run_python("-c", "import django; django.setup()", DATABASE="postgres")
 
     assert result.returncode == 1
     assert "DATABASE must be postgresql or sqlite, not 'postgres'." in result.stderr
+
+
+def test_an_empty_login_rate_means_the_default():
+    """`LOGIN_THROTTLE_RATE=` (empty) in .env broke every login with a
+    ValueError (day06_bugs LATENT-12)."""
+    result = run_python("-c", "import django; django.setup(); from django.conf import settings;"
+                        "print(settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']['login'])",
+                        LOGIN_THROTTLE_RATE="")
+
+    assert result.stdout.strip() == "10/min", result.stderr
 
 
 @pytest.mark.skipif(connection.vendor != "postgresql", reason="checks a PostgreSQL setting")

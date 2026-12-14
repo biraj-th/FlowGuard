@@ -2,6 +2,8 @@
 LATENT-01). Every way they change through Django writes a chained entry, with
 the person who did it when it happens in a web request."""
 
+import io
+
 import pytest
 from django.contrib.auth.models import Group, Permission
 from django.core.management import call_command
@@ -270,9 +272,9 @@ def test_changes_outside_any_transaction_are_still_atomic(monkeypatch):
 
 
 def test_seed_demo_is_audited_once_and_keeps_the_chain_intact(mark):
-    call_command("seed_demo", password="Demo-pass-1", stdout=open("/dev/null", "w"))  # noqa: SIM115
+    call_command("seed_demo", password="Demo-pass-1", stdout=io.StringIO())
     first_run = AuditEntry.objects.count()
-    call_command("seed_demo", password="Demo-pass-1", stdout=open("/dev/null", "w"))  # noqa: SIM115
+    call_command("seed_demo", password="Demo-pass-1", stdout=io.StringIO())
 
     actions = [action for action, _, _ in entries_since(mark)]
     users = {p["username"]: p for action, _, p in entries_since(mark) if action == "user.created"}

@@ -1,5 +1,5 @@
 """
-Mutation check (Day 7; Day 8 adds C*, R*; Day 9 adds F*, L*, O*; Day 10 K*): does the test suite notice
+Mutation check (Day 7; Day 8 adds C*, R*; Day 9 adds F*, L*, O*; Day 10 K*; Day 11 E*): does the test suite notice
 when a rule is broken?
 
 Coverage only says a line RAN during the tests. This script breaks one rule at
@@ -117,6 +117,8 @@ MUTANTS = {
         ("F4", "the demo's finance manager is not a manager",
          '("fiona", "Finance", [RoleName.EMPLOYEE, RoleName.MANAGER, RoleName.FINANCE], False)',
          '("fiona", "Finance", [RoleName.EMPLOYEE, RoleName.FINANCE], False)'),
+        ("E8", "seed_demo accepts a weak demo password", "            validate_password(password)\n",
+         "            pass\n"),
     ],
     "workflows/filters.py": [  # FR11 (Day 9)
         ("L1", "status matches in any letter case",
@@ -151,11 +153,30 @@ MUTANTS = {
          "SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = HTTPS", "SESSION_COOKIE_SECURE = HTTPS"),
         ("K5", "no HSTS header behind HTTPS",
          'int(os.environ.get("DJANGO_HSTS_SECONDS", "3600")) if HTTPS else 0', "0"),
+        ("E9", "an empty LOGIN_THROTTLE_RATE stops the project",
+         'os.environ.get("LOGIN_THROTTLE_RATE") or "10/min"', 'os.environ.get("LOGIN_THROTTLE_RATE", "10/min")'),
         ("K6", "a 500 under gunicorn leaves no trace in the logs",
          '"loggers": {"django": {"handlers": ["console"]', '"loggers": {"django.x": {"handlers": ["console"]'),
     ],
     "config/urls.py": [
-        ("K7", "the site root is a 404", '    path("", RedirectView.as_view(pattern_name="docs")),\n', ""),
+        ("K7", "the site root is a 404", '    path("", demo_client, name="demo-client"),\n', ""),
+    ],
+    "config/views.py": [  # the demo client (Day 11)
+        ("E1", "the page runs any inline script", "script-src {_hash(script)};", "script-src 'unsafe-inline';"),
+        ("E2", "a CRLF checkout breaks the page's own script", 'html = CLIENT.read_text(encoding="utf-8")',
+         "html = CLIENT.read_bytes().decode()"),
+        ("E3", "the site root accepts POST", "@require_safe\n", ""),
+        ("E4", "the page may talk to any site", "connect-src 'self';", "connect-src *;"),
+    ],
+    "frontend/index.html": [
+        ("E5", "the page parses API text as HTML", 'td.textContent = text ?? "";', 'td.innerHTML = text ?? "";'),
+        ("E6", "the page keeps tokens in storage",
+         "Object.assign(session, { access: tokens.access, refresh: tokens.refresh });",
+         'Object.assign(session, { access: tokens.access, refresh: tokens.refresh }); '
+         'localStorage.setItem("refresh", tokens.refresh);'),
+    ],
+    ".dockerignore": [
+        ("E7", "the image leaves the demo client out", "!frontend/index.html\n", ""),
     ],
     "docker-compose.yml": [
         ("K8", "the database is published on the host",

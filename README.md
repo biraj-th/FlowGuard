@@ -34,7 +34,8 @@ You need Docker Desktop (Windows, macOS) or Docker Engine with the Compose plugi
 
    The first start creates the database, applies the migrations and creates the demo data. When the log shows `Listening at: http://0.0.0.0:8000`, open:
 
-   - <http://localhost:8000/api/docs/> for the interactive API documentation (Swagger UI). The site root redirects there.
+   - <http://localhost:8000/> for the demo client: log in as a demo user, create and submit requests, approve them, and (as `admin`) verify the audit trail.
+   - <http://localhost:8000/api/docs/> for the interactive API documentation (Swagger UI).
    - <http://localhost:8000/admin/> for the Django admin site (log in as `admin`).
 
 Two containers run: `web` (Django under gunicorn) and `db` (PostgreSQL 16). The API is published on this computer only (`127.0.0.1`). The database is not published at all; only the `web` container can reach it.
@@ -53,6 +54,21 @@ Two containers run: `web` (Django under gunicorn) and `db` (PostgreSQL 16). The 
 | frank | Finance | EMPLOYEE, FINANCE |
 | fiona | Finance | EMPLOYEE, MANAGER, FINANCE |
 | grace | Finance | EMPLOYEE, FINANCE |
+
+### The demonstration (five minutes)
+
+With the containers running, from the project folder:
+
+```sh
+python scripts/demo.py                # about 5 seconds; 36 checks, PASS or FAIL each
+python scripts/demo.py --pause        # stops after each act, for presenting
+```
+
+It needs Python 3 only (no packages; with `python-dotenv` installed it reads `DEMO_PASSWORD` from `.env`, otherwise pass `--password`). In seven acts it shows the report's story with real logins: who may act on a leave request and who is refused (TC01 to TC08), a manager's own request going to ADMIN, the expense claim of 85,000 routed on to FINANCE (TC09, TC10), who sees what (TC15), the audit trail (TC11, TC12, TC17), and finally tampering: it edits, re-hashes and deletes an audit row **directly in the database** through `docker compose exec db psql`, shows that verification names the entry, and puts every row back exactly (TC13, TC14). It also shows the two things the chain cannot catch. Exit status 0 when every check passed.
+
+Then open <http://localhost:8000/> and repeat a step by hand in the demo client. Logins are limited to 10 a minute per address and the script uses 6, so wait a minute between the script and the browser, or the page answers "Request was throttled. Expected available in N seconds."
+
+Against `runserver` instead of Docker, act 7 needs `psql` and the database password: `PGPASSWORD=... python scripts/demo.py --psql "psql -h localhost -U flowguard -d flowguard"`, or skip it with `--no-tamper` (SQLite). Never run act 7 against real data: it rewrites rows.
 
 ### Trying it in Swagger UI
 
@@ -73,7 +89,7 @@ docker compose exec web python manage.py verify_audit_chain   # exit status 1 if
 docker compose exec web python manage.py createsuperuser
 docker compose down                   # stop; the data stays in the pgdata volume
 docker compose down -v                # stop and DELETE all data
-docker compose up --build             # after changing the code or requirements.txt
+docker compose up --build             # after changing the code, frontend/index.html or requirements.txt
 ```
 
 ## Running without Docker
@@ -107,13 +123,14 @@ To skip PostgreSQL entirely, set `DATABASE=sqlite` in `.env`. Everything works e
 ## Tests
 
 ```sh
-python -m pytest                      # 335 tests on PostgreSQL
+python -m pytest                      # 348 tests on PostgreSQL
 DATABASE=sqlite python -m pytest      # on SQLite: 5 PostgreSQL-only tests skip
 python -m pytest --cov                # with branch coverage
 python scripts/mutation_check.py      # breaks one rule at a time; every break must fail a test
+ruff check .                          # lint (rules pinned in ruff.toml)
 ```
 
-The tests do not need Docker. `tests/test_deployment.py` checks what the image relies on (static files served with DEBUG off, the deployment check, line endings, the Compose and Dockerfile settings) without starting a container.
+The tests do not need Docker. `tests/test_deployment.py` checks what the image relies on (static files served with DEBUG off, the deployment check, line endings, the Compose and Dockerfile settings) without starting a container. `tests/test_demo.py` checks the demo client's security policy and runs `scripts/demo.py` end to end against a test server (act 7 too, when the tests run on PostgreSQL and `psql` is installed).
 
 ## API
 
@@ -131,6 +148,7 @@ The tests do not need Docker. `tests/test_deployment.py` checks what the image r
 | GET | `/api/audit/`, `/api/audit/{sequence}/` | ADMIN |
 | GET | `/api/audit/verify/` | ADMIN: recomputes the hash chain |
 | GET | `/api/docs/`, `/api/schema/` | anyone: Swagger UI and the OpenAPI 3 schema |
+| GET | `/` | anyone: the demo client (one HTML page; it only calls the routes above) |
 
 Who sees a request: its creator; the manager of the creator's team; FINANCE and ADMIN see all. A request you may not see answers 404, not 403, so its existence is not revealed. Nobody reviews their own request or reviews two steps of the same request; a manager's own request is reviewed by ADMIN. Lists are paginated (20 per page, `?page_size=` up to 100).
 
@@ -164,7 +182,7 @@ All settings come from environment variables, read from `.env` (see `.env.exampl
 | `DJANGO_HSTS_SECONDS` | `3600` | With `DJANGO_HTTPS` only |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | none | e.g. `https://flowguard.example.com`, for the admin site behind HTTPS |
 | `JWT_SIGNING_KEY` | `DJANGO_SECRET_KEY` | A separate key for tokens |
-| `LOGIN_THROTTLE_RATE` | `10/min` | Login attempts per client address |
+| `LOGIN_THROTTLE_RATE` | `10/min` | Login attempts per client address; empty means the default |
 | `DJANGO_LOG_LEVEL` | `INFO` | Console log level |
 
 ## Before putting it on a real server
@@ -172,7 +190,8 @@ All settings come from environment variables, read from `.env` (see `.env.exampl
 FlowGuard was built and demonstrated on one machine. `docker compose up` serves plain HTTP on localhost, and the setup assumes exactly that. Before anything is reachable from a network:
 
 - **Put HTTPS in front** (a reverse proxy or load balancer), then set `DJANGO_HTTPS=True`. That turns on the redirect to https://, secure cookies and HSTS; `python manage.py check --deploy` then reports no issues. The setting trusts the proxy's `X-Forwarded-Proto` header, so the proxy must set it and the container must not be reachable around the proxy.
-- **Remove the demo data step**: `docker/entrypoint.sh` runs `seed_demo` on every start, which creates eight users with one shared password, one of them a superuser.
+- **Remove the demo data step**: `docker/entrypoint.sh` runs `seed_demo` on every start, which creates eight users with one shared password, one of them a superuser. `seed_demo` refuses a password that fails Django's password rules, but one shared password is still one password.
+- **The chain protects the log, not the business tables.** A request's state changed directly in SQL leaves the audit trail valid; only comparing the two would show it (`scripts/demo.py` demonstrates this; it was left out of scope).
 - **The API documentation is public.** `/api/docs/` and `/api/schema/` describe every route to anyone, as the project report specifies. Security does not depend on hiding them, but many deployments close them.
 - **The audit chain detects a changed or deleted entry, not a complete rewrite.** Someone with full database access can recompute every hash after their change, and removing the newest entries is not detected either. Closing that needs the latest hash kept somewhere the database's users cannot reach (anchoring), which this project does not do.
 - **FlowGuard's database user owns its tables.** It has no superuser rights, but it could still change or delete audit rows directly in SQL; the chain is what reveals that.
@@ -188,16 +207,21 @@ FlowGuard was built and demonstrated on one machine. `docker compose up` serves 
 | `password authentication failed for user "flowguard"` | `POSTGRES_PASSWORD` was changed after the database volume was created; the database still has the old one. Put the old value back, or `docker compose down -v` to start again with no data. |
 | `set: Illegal option -` | `docker/entrypoint.sh` has Windows (CRLF) line endings. `.gitattributes` prevents this in a Git checkout; convert the file to LF if it was copied another way. |
 | 400 Bad Request, and `Invalid HTTP_HOST header` in the log | The address you used is not in `DJANGO_ALLOWED_HOSTS`. |
+| `Request was throttled. Expected available in N seconds.` | More than 10 logins in a minute from this address (the demo script uses 6). Wait. |
+| `demo.py`: `Login as alice failed (HTTP 401)` | The password differs from `DEMO_PASSWORD` in `.env`. Pass `--password`, or install `python-dotenv` so the script reads `.env`. |
+| `demo.py`: `docker compose exec ... failed` | Run it from the project folder with the containers up, or use `--psql` / `--no-tamper`. |
+| The demo page did not change after editing it | The image holds a copy: `docker compose up -d --build`. |
 
 ## Project layout
 
 ```
-config/       settings, root URLs, pagination
+config/       settings, root URLs, pagination; the view that serves the demo client
+frontend/     index.html: the demo client (one file, no framework, no build step)
 accounts/     User, Team, Role; login; /api/me/; seed_demo; UTF-8 database check
 workflows/    Workflow, State, Transition, Request, RequestHistory; the engine (services.py)
 audit/        AuditEntry; write_entry() and verify_chain() (services.py); verify_audit_chain command
 tests/        pytest suite
-scripts/      smoke tests against a running server, tamper demonstration, mutation check
+scripts/      demo.py (the demonstration), per-day smoke tests against a running server, mutation check
 docker/       container start-up script and database initialisation
 docs/         daily walkthroughs, bug logs and PROJECT_STATE.md (the running record)
 ```

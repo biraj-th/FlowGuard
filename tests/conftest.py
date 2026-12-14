@@ -1,7 +1,12 @@
 import copy
+import os
+import secrets
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
+from django.conf import settings
 from django.core.cache import cache
 from rest_framework.test import APIClient
 
@@ -9,6 +14,16 @@ from accounts.models import Role, RoleName, Team, User
 from workflows.definitions import EXPENSE_APPROVAL, LEAVE_APPROVAL
 
 PASSWORD = "Correct-Horse-42"
+STRONG_KEY = secrets.token_urlsafe(50)
+
+
+def run_python(*args: str, **env: str) -> subprocess.CompletedProcess:
+    """Run Python in a new process, as the container would: DEBUG off, a
+    strong key, plus `env`. Settings are read once per process, so other
+    settings need a new one. SQLite, because nothing here needs a database."""
+    env = {**os.environ, "DATABASE": "sqlite", "DJANGO_DEBUG": "False", "DJANGO_SECRET_KEY": STRONG_KEY, **env}
+    return subprocess.run([sys.executable, *args], env=env, cwd=settings.BASE_DIR,
+                          capture_output=True, text=True, timeout=60, check=False)
 
 
 @pytest.fixture(autouse=True)
