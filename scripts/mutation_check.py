@@ -1,5 +1,5 @@
 """
-Mutation check (Day 7; Day 8 adds C*, R*; Day 9 adds F*, L*, O*): does the test suite notice
+Mutation check (Day 7; Day 8 adds C*, R*; Day 9 adds F*, L*, O*; Day 10 K*): does the test suite notice
 when a rule is broken?
 
 Coverage only says a line RAN during the tests. This script breaks one rule at
@@ -141,6 +141,33 @@ MUTANTS = {
         ("O3", "a typo in DATABASE falls back to SQLite",
          '    raise ImproperlyConfigured(f"DATABASE must be postgresql or sqlite, not {DATABASE!r}.")',
          '    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}'),
+        ("K1", "nothing serves /static/ under gunicorn (day09 FIND-01)",
+         '    "whitenoise.middleware.WhiteNoiseMiddleware",\n', ""),
+        ("K2", "static files are not compressed", "whitenoise.storage.CompressedStaticFilesStorage",
+         "django.contrib.staticfiles.storage.StaticFilesStorage"),
+        ("K3", "a short secret key is accepted with DEBUG off",
+         "if not DEBUG and len(SECRET_KEY) < 50:", "if not DEBUG and not SECRET_KEY:"),
+        ("K4", "the CSRF cookie travels over plain HTTP behind HTTPS",
+         "SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = HTTPS", "SESSION_COOKIE_SECURE = HTTPS"),
+        ("K5", "no HSTS header behind HTTPS",
+         'int(os.environ.get("DJANGO_HSTS_SECONDS", "3600")) if HTTPS else 0', "0"),
+        ("K6", "a 500 under gunicorn leaves no trace in the logs",
+         '"loggers": {"django": {"handlers": ["console"]', '"loggers": {"django.x": {"handlers": ["console"]'),
+    ],
+    "config/urls.py": [
+        ("K7", "the site root is a 404", '    path("", RedirectView.as_view(pattern_name="docs")),\n', ""),
+    ],
+    "docker-compose.yml": [
+        ("K8", "the database is published on the host",
+         "    restart: unless-stopped\n\n  web:", '    ports: ["5432:5432"]\n    restart: unless-stopped\n\n  web:'),
+        ("K9", "the container takes DEBUG from .env", '      DJANGO_DEBUG: "False"\n', ""),
+    ],
+    "Dockerfile": [
+        ("K10", "the server runs as root", "USER flowguard\n", ""),
+        ("K11", "two gunicorn processes double the login attempts", '"--workers", "1"', '"--workers", "2"'),
+    ],
+    "docker/entrypoint.sh": [
+        ("K12", "CRLF line endings (a Windows checkout)", "set -e\n", "set -e\r\n"),
     ],
     "workflows/serializers.py": [  # the action list offers exactly what the engine allows (report 5.4)
         # P13-P16 retired on Day 8: the action list has no rules of its own any more, it asks
@@ -233,6 +260,10 @@ def run(mutant) -> tuple[str, str]:
 
 def main(wanted: list[str]) -> int:
     every = [(mid, rel, rule, old, new) for rel, group in MUTANTS.items() for mid, rule, old, new in group]
+    ids = [m[0] for m in every]
+    if duplicates := {i for i in ids if ids.count(i) > 1}:  # an id must name one mutant (day10_bugs)
+        print(f"Duplicate mutant id(s): {', '.join(sorted(duplicates))}")
+        return 2
     if unknown := set(wanted) - {m[0] for m in every}:
         print(f"Unknown mutant id(s): {', '.join(sorted(unknown))}")
         return 2

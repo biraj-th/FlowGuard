@@ -1,0 +1,8 @@
+# Development and tests: pip install -r requirements-dev.txt
+# Kept out of the Docker image, which installs requirements.txt only.
+-r requirements.txt
+
+pytest==9.2.0
+pytest-django==4.14.0
+pytest-cov==7.1.0      # coverage (report 6.3): python -m pytest --cov
+coverage==7.18.0

@@ -1,0 +1,12 @@
+# Deny by default: only what the server runs goes into the image. Secrets
+# (.env), local data, tests, docs and tools stay out without being listed.
+# A new app or folder the server needs must be added here.
+*
+!manage.py
+!requirements.txt
+!config/
+!accounts/
+!workflows/
+!audit/
+!docker/entrypoint.sh
+**/__pycache__

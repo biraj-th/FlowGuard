@@ -6,23 +6,24 @@ Project root: `/mnt/project-files/FlowGuard/`. Internal layout follows the SDLC 
 
 ---
 
-## Current snapshot (end of Day 9)
+## Current snapshot (end of Day 10)
 
 This snapshot and the two tables below it are refreshed each day; the per-day sections further down are append-only.
 
 | | |
 |---|---|
-| Last completed day | **Day 9**: PostgreSQL as the default database, OpenAPI documentation (`/api/docs/`), filtering and pagination; first, the Day 8 follow-ups: nobody acts on two steps of a request, a complete Finance team in the demo data, built-in role names frozen |
-| Tests (PostgreSQL 16, the default) | 324 passed |
-| Tests (SQLite, `DATABASE=sqlite`) | 319 passed, 5 skipped (PostgreSQL-only: 3 concurrency tests, the double-click race, the UTF-8 check) |
+| Last completed day | **Day 10**: Docker Compose (web + db) and README; first, the Day 9 carry-overs: Swagger UI's static files served with DEBUG off (WhiteNoise), production security settings (`DJANGO_HTTPS`), errors logged under gunicorn |
+| Tests (PostgreSQL 16, the default) | 335 passed (also on Python 3.12, the image's version) |
+| Tests (SQLite, `DATABASE=sqlite`) | 330 passed, 5 skipped (PostgreSQL-only: 3 concurrency tests, the double-click race, the UTF-8 check) |
 | Coverage (`python -m pytest --cov`) | 97% branch coverage on PostgreSQL, 96% on SQLite |
-| Mutation check (`python scripts/mutation_check.py`) | 69 of 69 deliberate breakages caught (copies run on SQLite); 2 PostgreSQL-only rules broken by hand and caught |
+| Mutation check (`python scripts/mutation_check.py`) | 81 of 81 deliberate breakages caught (copies run on SQLite); 2 PostgreSQL-only rules broken by hand on Day 9 |
 | Workflows (`seed_demo`) | Leave approval; Expense approval (claims above NPR 50,000 go on to FINANCE) |
 | Demo users (`seed_demo`) | 8: admin, alice, bob, carol, dave, frank, fiona (Finance manager, also FINANCE), grace (FINANCE) |
 | Database | PostgreSQL from `POSTGRES_*` environment variables (must be UTF-8); `DATABASE=sqlite` for a local file |
-| API documentation | Swagger UI at `/api/docs/`, OpenAPI 3 schema at `/api/schema/` |
-| Migrations | `accounts.0001_initial`, `workflows.0001_initial`, `workflows.0002_requesthistory`, `audit.0001_initial` (none added on Day 9) |
-| Next | Day 10: Docker Compose (web + db), `.env`, README. Waiting for "continue for day 10". Decisions open (day09_walkthrough): serving Swagger UI's static files in production (WhiteNoise recommended), keeping the schema public. Still open: external anchor, keyed hash, request reconciliation. |
+| Docker (Day 10) | `docker compose up --build`: `web` (Python 3.12, gunicorn 1 process x 4 threads, WhiteNoise, runs as `flowguard`, DEBUG always off; `migrate` and `seed_demo` at start) and `db` (`postgres:16-alpine`, volume `pgdata`; FlowGuard connects as a non-superuser without CREATEDB). API on `127.0.0.1:8000` only; database not published |
+| API documentation | Swagger UI at `/api/docs/` (also from `/`), OpenAPI 3 schema at `/api/schema/` |
+| Migrations | `accounts.0001_initial`, `workflows.0001_initial`, `workflows.0002_requesthistory`, `audit.0001_initial` (none added on Days 9 and 10) |
+| Next | Day 11: bug fixes, clean-up and demonstration script (the demo client at the site root, report 7). Waiting for "continue for day 11". Decisions open (day10_bugs E): demo seed at every container start, how the tamper demo reaches the database in Docker, a second database user for the audit table. Still open: external anchor, keyed hash, request reconciliation. |
 
 ### All API routes so far
 
@@ -45,6 +46,7 @@ This snapshot and the two tables below it are refreshed each day; the per-day se
 | GET | `/api/schema/` | anyone (OpenAPI 3 schema; YAML, `?format=json` for JSON) | Day 9 |
 | GET | `/api/docs/` | anyone (Swagger UI, report 4.5) | Day 9 |
 | — | `/admin/` | Django staff | Day 1 |
+| GET | `/` | anyone: 302 to `/api/docs/` until the demo client (report 7) | Day 10 |
 
 PUT, PATCH and DELETE are not offered on workflows or requests (405). Only GET is offered on history and on the audit trail (405 otherwise, TC17).
 
@@ -52,7 +54,7 @@ Since Day 9 every list answers `{"count", "next", "previous", "results"}`: `?pag
 
 Command line (Day 6): `python manage.py verify_audit_chain` (exit status 1 when the chain is broken).
 
-Every route above has a row in `tests/test_permissions.py::ROUTES` (who gets which status). A new route fails `test_every_api_route_has_an_access_rule` until it has one (Day 7).
+Every `/api/` route above has a row in `tests/test_permissions.py::ROUTES` (who gets which status). A new route fails `test_every_api_route_has_an_access_rule` until it has one (Day 7). `/` is covered by `tests/test_deployment.py` (Day 10).
 
 ### Deviations from the SDLC report (for your decision)
 
@@ -94,6 +96,16 @@ Every route above has a row in `tests/test_permissions.py::ROUTES` (who gets whi
 | 34 | Every list is paginated (requests, workflows, audit trail; 20 per page, at most 100); a request's history is not | 9 | FR11 names request lists only; an unbounded audit list grows forever |
 | 35 | Filter parameters: `status` (exact state name), `workflow` (whole-number id), `created_after` / `created_before` (calendar days in UTC, ISO dates only, inclusive); a value that names nothing gives an empty list, a malformed one a 400 | 9 | FR11 names status, workflow and date but no parameters; `10/01/2026` would otherwise be read as 1 October |
 | 36 | Filters apply to the request list only, never to detail, transition or history URLs | 9 | DRF would otherwise turn `/api/requests/5/?status=APPROVED` into a 404; 404 must mean "not visible to you" (4.5) |
+| 37 | Two database users in Docker: superuser `postgres` (used once, by `docker/postgres/10-create-app-user.sql`) and `flowguard` (the server: no superuser, no CREATEDB) | 10 | The image's default would make the server a superuser, able to run shell commands on the db container (`COPY ... TO PROGRAM`) |
+| 38 | The container always runs with DEBUG off, whatever `.env` says | 10 | `.env` keeps `DJANGO_DEBUG=True` for `runserver`; the container is the production setup |
+| 39 | One gunicorn process with 4 threads (report 7 names gunicorn, no sizing) | 10 | The login limit is counted per process; at most 4 database connections |
+| 40 | With DEBUG off, a secret key under 50 characters stops the project (was: only an empty key) | 10 | `.env.example`'s placeholder is public and signs JWTs |
+| 41 | `DJANGO_HTTPS` switches on the HTTPS redirect, secure cookies, HSTS (1 hour by default) and the proxy header; off by default | 10 | `docker compose up` serves plain HTTP on localhost; HSTS on localhost would stick for every project |
+| 42 | The API is published on `127.0.0.1` only (`WEB_PORT`, default 8000); the database is not published | 10 | Docker's published ports get past the usual host firewall rules |
+| 43 | `/` redirects (302) to `/api/docs/` | 10 | Report 7 puts the demo client at the root (Day 11); 302 so browsers do not remember it |
+| 44 | `requirements.txt` (server, installed in the image) and `requirements-dev.txt` (adds the test tools) | 10 | The image carries no test tools; local setup is now `pip install -r requirements-dev.txt` |
+| 45 | Django logs to the console (INFO; every 500 with its traceback) | 10 | Django's default prints nothing with DEBUG off, so a 500 under gunicorn left no trace |
+| 46 | Static files: `CompressedStaticFilesStorage` (gzip, no hashed names, 60-second browser cache) | 10 | The "Manifest" variant failed 10 tests (DEBUG off without `collectstatic`) |
 
 Not a deviation: the model is still named `Request`, as the report says (the rename to `ApprovalRequest` was declined on Day 3).
 
@@ -593,3 +605,74 @@ GET  /api/requests/{id}/, transition, history   query strings no longer filter t
 **Key findings (open, decisions for you):** Swagger UI will be a blank page with `DEBUG=False` until static files are served (WhiteNoise recommended for Day 10); the schema is public (report 4.5); the four-eyes rule rules out future "send back" loops.
 
 **Open items handed on:** page drift and a `COUNT(*)` per page; date filters not index-friendly; connections per gunicorn worker (Day 10); the database user needs CREATEDB for tests only; the rename guard is in `save()` only; external anchor, keyed hash, reconciliation, mechanical mutation run (Days 10 and 11).
+
+---
+
+## Day 10: Docker Compose and README
+
+**Done when:** `docker compose up` runs the whole system. **Met:** from an empty volume, `docker compose up --build` answered `/api/docs/` in 8.5 s (9.4 s after the review); Swagger UI rendered fully styled in headless Chromium (3 static files 200, 14 operations, no console errors); smoke scripts Days 1 to 5 passed against the containers; report 3.4's 85,000 expense claim went DRAFT → PENDING_MANAGER → PENDING_FINANCE → APPROVED with `verify` valid.
+
+**First (the Day 9 carry-overs, as relayed):** Swagger UI's static files are served with DEBUG off (WhiteNoise); production security settings behind `DJANGO_HTTPS`; README written.
+
+**Files added**
+
+```
+Dockerfile                               python:3.12-slim; pip install; collectstatic (throwaway key); user flowguard;
+                                         gunicorn config.wsgi, 1 worker x 4 threads, --no-control-socket
+.dockerignore                            allow-list: manage.py, requirements.txt, config/, accounts/, workflows/,
+                                         audit/, docker/entrypoint.sh
+docker-compose.yml                       db (postgres:16-alpine, pgdata volume, TCP healthcheck, not published);
+                                         web (build ., env_file .env, DEBUG off, POSTGRES_HOST=db, 127.0.0.1:${WEB_PORT:-8000})
+docker/entrypoint.sh                     migrate --noinput; seed_demo; exec "$@"
+docker/postgres/10-create-app-user.sql   first start only: CREATE ROLE (login, no superuser, no CREATEDB);
+                                         CREATE DATABASE ... OWNER ... ENCODING 'UTF8' TEMPLATE template0
+.gitattributes                           *.sh, *.sql, Dockerfile: LF line endings
+requirements-dev.txt                     -r requirements.txt + pytest, pytest-django, pytest-cov, coverage
+tests/test_deployment.py                 static files with DEBUG off, root redirect, check --deploy, weak key,
+                                         errors logged, LF line endings, Dockerfile user/workers, Compose ports/DEBUG (11)
+docs/day10_walkthrough.md
+docs/day10_bugs.md
+```
+
+**Files changed**
+
+```
+config/settings.py                       secret key: 50 characters with DEBUG off; DJANGO_HTTPS block (SSL redirect,
+                                         secure cookies, proxy header, HSTS, CSRF_TRUSTED_ORIGINS, 2 checks silenced);
+                                         WhiteNoiseMiddleware; STORAGES (CompressedStaticFilesStorage); LOGGING
+config/urls.py                           "" -> RedirectView(pattern_name="docs") (302)
+requirements.txt                         + gunicorn==27.0.1, whitenoise==6.12.0; test tools moved to requirements-dev.txt
+pytest.ini                               filterwarnings: ignore WhiteNoise's "No directory at"
+.env.example                             Docker section: POSTGRES_SUPERUSER_PASSWORD, WEB_PORT; DEMO_PASSWORD line;
+                                         DJANGO_HTTPS, DJANGO_HSTS_SECONDS, DJANGO_CSRF_TRUSTED_ORIGINS, DJANGO_LOG_LEVEL
+README.md                                written (was empty)
+scripts/mutation_check.py                69 -> 81 mutants (K1-K12); refuses duplicate mutant ids
+docs/PROJECT_STATE.md                    this section; snapshot, routes and deviations 37-46 refreshed
+```
+
+**Migrations added:** none (`makemigrations --check`: no changes).
+
+**API routes added**
+
+```
+GET  /                                   anyone: 302 to /api/docs/ (until the Day 11 demo client)
+```
+
+**Routes changed (behaviour):** `/static/...` is served by WhiteNoise when DEBUG is off (gzip when accepted). No `/api/` route changed.
+
+**Commands added**
+
+```
+docker compose up --build                build and start web + db (first start: create database user, migrate, seed)
+docker compose logs -f web               server log, including 500 tracebacks
+docker compose exec web python manage.py verify_audit_chain
+docker compose down / down -v            stop (data kept) / stop and delete the pgdata volume
+```
+
+**Tests at end of day:** 335 passed on PostgreSQL (324 → 335); 330 passed, 5 skipped on SQLite; the PostgreSQL suite on Python 3.12 in a container: 334 passed (before the 11th deployment test). Branch coverage 97% (PostgreSQL) and 96% (SQLite). Mutation check 81 of 81. `spectacular --validate --fail-on-warn` exit 0; `check` no issues; `check --deploy` with DEBUG off: no issues with `DJANGO_HTTPS=True`, exactly W004/W008/W012/W016 without. In Docker: smoke Days 1 to 5 passed; data and audit count (51) kept across `down`/`up`; no audit entries added by a restart; database stopped → 500 with traceback in the log, 200 once it is back; FlowGuard's database user refused `COPY ... TO PROGRAM`; container runs as uid 10001.
+
+**Code review:** code lines (no blanks, comments, docstrings) in today's files: 387 at the end of Day 9, 602 after the build (+215), 576 after the review (+189, −12%). `.dockerignore` 30 → 9 lines (allow-list); one subprocess helper in the tests; a test that leaked file handles fixed.
+
+**Key findings (open, decisions for you):** `seed_demo` at every container start creates a superuser with the shared demo password; `scripts/tamper_demo.py` cannot reach the database in Docker (Day 11 demo); FlowGuard's database user still owns, and can rewrite, the audit table.
+
+**Open items handed on:** one server process (in-memory login limit; `migrate` at start would race with replicas); image tags not pinned to digests; no web health check; `.dockerignore` allow-list must grow with new folders (Day 11's demo client); `DJANGO_HTTPS` trusts `X-Forwarded-Proto`; byte-order text sorting in the Alpine database; external anchor, keyed hash, reconciliation.

@@ -1,0 +1,6 @@
+# These files run inside Linux containers. A Windows checkout with
+# core.autocrlf=true would give them CRLF line endings, and the container's
+# shell would then fail on "set -e\r". Keep them LF everywhere.
+*.sh        text eol=lf
+*.sql       text eol=lf
+Dockerfile  text eol=lf

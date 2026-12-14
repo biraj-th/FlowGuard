@@ -41,18 +41,35 @@ def env_list(name: str, default: str = "") -> list[str]:
 DEBUG = env_bool("DJANGO_DEBUG", default=False)
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
-if not SECRET_KEY:
-    if DEBUG:
-        # Development-only fallback so `manage.py` works on a fresh clone.
-        # It is refused when DEBUG is off, so it can never reach production.
-        SECRET_KEY = "django-insecure-dev-only-change-me"
-    else:
-        raise ImproperlyConfigured(
-            "DJANGO_SECRET_KEY is not set. Copy .env.example to .env and set it, "
-            "or set DJANGO_DEBUG=True for local development."
-        )
+# The key signs every JWT: a known or short key lets anyone mint an admin token.
+# With DEBUG off (the Docker image, Day 10) a key under 50 characters is refused,
+# which includes .env.example's placeholder; with DEBUG on, an empty key gets a
+# dev-only fallback.
+if not DEBUG and len(SECRET_KEY) < 50:
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY must be a random string of at least 50 characters when DEBUG is off. "
+        "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(50))\""
+    )
+SECRET_KEY = SECRET_KEY or "django-insecure-dev-only-change-me"
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+
+# HTTPS (Day 10). Switch on only where a proxy or load balancer terminates TLS
+# and sets X-Forwarded-Proto. Off by default because `docker compose up` serves
+# plain HTTP on localhost, where a redirect to https:// would lock the browser
+# out and an HSTS header would stick to "localhost" for every other project.
+HTTPS = env_bool("DJANGO_HTTPS")
+SECURE_SSL_REDIRECT = SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = HTTPS
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https") if HTTPS else None
+# Browsers remember HSTS for this long and cannot be told to forget it early:
+# start at an hour, raise to 31536000 (a year) once HTTPS is known to work.
+SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "3600")) if HTTPS else 0
+# The admin site's login form is checked against these when served over HTTPS
+# from another origin, e.g. https://flowguard.example.com.
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+# HSTS for subdomains and browser preload lists would bind every other site on
+# the domain to HTTPS too: a decision for the domain owner, not this app.
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 
 # --------------------------------------------------------------------------
@@ -80,6 +97,9 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Serves /static/ (Swagger UI, admin) under gunicorn, where DEBUG is off
+    # and runserver's static handler does not exist (day09_bugs FIND-01).
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -228,6 +248,27 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
-STATIC_ROOT = BASE_DIR / "staticfiles"
+STATIC_ROOT = BASE_DIR / "staticfiles"  # filled by `collectstatic` when the image is built
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    # Adds gzipped copies (swagger-ui-bundle.js: 1.6 MB, 0.43 MB gzipped). Not the
+    # "Manifest" variant: with DEBUG off it refuses to render any page whose
+    # files were not collected first, which failed 10 tests (day10_bugs).
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+# --------------------------------------------------------------------------
+# Logging (Day 10). Django's default prints errors only when DEBUG is on, so
+# under gunicorn a 500's traceback went nowhere. Send it to the console, which
+# `docker compose logs web` shows.
+# --------------------------------------------------------------------------
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"django": {"handlers": ["console"], "level": os.environ.get("DJANGO_LOG_LEVEL", "INFO")}},
+}

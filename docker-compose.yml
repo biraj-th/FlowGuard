@@ -1,0 +1,50 @@
+# FlowGuard: the whole system with one command (report 7, NFR8).
+#   cp .env.example .env      then fill in the values marked "replace-me"
+#   docker compose up --build
+# API documentation: http://localhost:8000/api/docs/   (WEB_PORT changes 8000)
+#
+# Two containers: web (Django + gunicorn) and db (PostgreSQL 16). The database
+# is reachable only from the web container; it is not published on the host.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      # Superuser "postgres": used once, by docker/postgres/*.sql, to create
+      # FlowGuard's own login. FlowGuard never connects with it.
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD in .env}
+      APP_DB_NAME: ${POSTGRES_DB:-flowguard}
+      APP_DB_USER: ${POSTGRES_USER:-flowguard}
+      APP_DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # survives `docker compose down`; `down -v` deletes it
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP on purpose: during first-time setup the server listens on a
+      # local socket only, then restarts; a socket check would pass too early.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$APP_DB_USER\" -d \"$$APP_DB_NAME\""]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  web:
+    build: .
+    env_file: .env
+    environment:
+      # The image is the production setup: DEBUG off whatever .env says for
+      # runserver, and the database is the db service.
+      DJANGO_DEBUG: "False"
+      DATABASE: postgresql
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?set DEMO_PASSWORD in .env (password of the demo users)}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8000}:8000"   # this computer only; see README to open it wider
+    restart: unless-stopped
+
+volumes:
+  pgdata:

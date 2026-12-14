@@ -1,4 +1,6 @@
-# Day 1 dependencies. Pinned so every machine builds the same environment.
+# What the application needs to run, in the Docker image and locally.
+# Pinned so every machine builds the same environment.
+# Tests and tools: requirements-dev.txt (includes this file).
 Django==5.2.20
 djangorestframework==3.18.3
 djangorestframework-simplejwt==5.5.1
@@ -11,8 +13,6 @@ drf-spectacular==0.30.0
 drf-spectacular-sidecar==2026.10.1   # Swagger UI files served locally, not from a CDN
 django-filter==26.2
 
-# Testing
-pytest==9.2.0
-pytest-django==4.14.0
-pytest-cov==7.1.0      # coverage (report 6.3): python -m pytest --cov
-coverage==7.18.0
+# Day 10: application server and static files in the container (report 7)
+gunicorn==27.0.1                     # Linux/macOS only; on Windows use runserver
+whitenoise==6.12.0
