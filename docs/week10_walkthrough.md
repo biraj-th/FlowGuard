@@ -1,10 +1,10 @@
-# FlowGuard Day 9 walkthrough: PostgreSQL, OpenAPI documentation, filtering and pagination
+# FlowGuard Week 10 walkthrough: PostgreSQL, OpenAPI documentation, filtering and pagination
 
 **Done when (from the plan):** "The documentation page works and lists filter by status."
 
 **Status: done and verified.** `/api/docs/` was rendered in a real browser (headless Chrome) against a live server on PostgreSQL. It shows the FlowGuard API with all 14 operations, and the schema behind it offers `status`, `workflow`, `created_after`, `created_before`, `page` and `page_size` on `GET /api/requests/`. `test_documentation_page_works_and_lists_filter_by_status` pins the same thing in the test suite.
 
-**First, as you asked:** the three Day 8 recommendations were built before Day 9 itself:
+**First, as you asked:** the three Week 9 recommendations were built before Week 10 itself:
 
 - (A) nobody acts on two steps of the same request;
 - (B) the demo data gains a Finance manager (fiona) and a second finance user (grace);
@@ -12,7 +12,7 @@
 
 **Test results on the final, refactored code:**
 
-| Run | End of Day 8 | End of Day 9 |
+| Run | End of Week 9 | End of Week 10 |
 |---|---|---|
 | PostgreSQL 16 (**now the project default**) | 296 passed | **324 passed** |
 | SQLite (`DATABASE=sqlite`, the fallback) | 293 passed, 3 skipped | **319 passed, 5 skipped** (PostgreSQL-only tests) |
@@ -21,7 +21,7 @@
 | Deliberate breakages caught (`scripts/mutation_check.py`) | 50 of 50 | **69 of 69**, plus 2 PostgreSQL-only ones checked by hand |
 | Branch coverage | 97% | **97%** PostgreSQL (27 lines missed), **96%** SQLite (39) |
 | Fresh virtualenv from `requirements.txt` only | | 324 passed (PostgreSQL), 319 passed and 5 skipped (SQLite) |
-| Live server, `seed_demo` data, real logins | | smoke scripts Days 1 to 5 and the tamper demo: all passed |
+| Live server, `seed_demo` data, real logins | | smoke scripts Weeks 2 to 6 and the tamper demo: all passed |
 
 Every output quoted below was captured during the real build on 13 Dec 2026.
 
@@ -29,7 +29,7 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 
 ## Contents
 
-1. Decisions taken today (and how to reverse them)
+1. Decisions taken this week (and how to reverse them)
 2. Files added and changed
 3. Step 1 (follow-up A): each review step is a different person
 4. Step 2 (follow-up B): a complete Finance team in the demo data
@@ -45,15 +45,15 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 
 ---
 
-## 1. Decisions taken today (and how to reverse them)
+## 1. Decisions taken this week (and how to reverse them)
 
 | # | Decision | Why | To reverse |
 |---|---|---|---|
-| 1 | Whoever has already moved a request on (past the draft) cannot act on it again | Day 8 FIND-02: fiona (MANAGER + FINANCE) could approve the same claim twice. Recommended on Day 8; done first today, as relayed | Delete the two lines after the `own` check in `refusal()` (`workflows/permissions.py`) and the `"history"` prefetch in the view |
-| 2 | `seed_demo` adds fiona (Finance; EMPLOYEE, MANAGER, FINANCE) and grace (Finance; EMPLOYEE, FINANCE): 8 users, was 6 | Day 8 FIND-01: nobody could complete frank's claims. With rule 1, finance staff need each other | Remove the two rows from `DEMO_USERS` |
+| 1 | Whoever has already moved a request on (past the draft) cannot act on it again | Week 9 FIND-02: fiona (MANAGER + FINANCE) could approve the same claim twice. Recommended in Week 9; done first this week, as relayed | Delete the two lines after the `own` check in `refusal()` (`workflows/permissions.py`) and the `"history"` prefetch in the view |
+| 2 | `seed_demo` adds fiona (Finance; EMPLOYEE, MANAGER, FINANCE) and grace (Finance; EMPLOYEE, FINANCE): 8 users, was 6 | Week 9 FIND-01: nobody could complete frank's claims. With rule 1, finance staff need each other | Remove the two rows from `DEMO_USERS` |
 | 3 | EMPLOYEE, MANAGER, FINANCE and ADMIN cannot be renamed (`ValidationError`); the admin shows their name read-only | `ROLE_SCOPE` and `ESCALATE_TO` find these roles **by name** | Remove `Role.save()` and `RoleAdmin.get_readonly_fields()` |
 | 4 | PostgreSQL is the default. `DATABASE=sqlite` switches to a local file. Any other value stops the project | Report 5.1 (PostgreSQL); SQLite kept for a quick try without a server; a typo must not fall back silently | Change the default in `DATABASE = os.environ.get("DATABASE", "postgresql")` |
-| 5 | A system check (`flowguard.E001`) refuses a PostgreSQL database that is not UTF-8, before `migrate` | Day 7 ENV-01: a SQL_ASCII database failed on the first non-English name, with a 500 | Remove `checks` from the import in `accounts/apps.py` |
+| 5 | A system check (`flowguard.E001`) refuses a PostgreSQL database that is not UTF-8, before `migrate` | Week 8 ENV-01: a SQL_ASCII database failed on the first non-English name, with a 500 | Remove `checks` from the import in `accounts/apps.py` |
 | 6 | Connections are kept for 60 s (`POSTGRES_CONN_MAX_AGE`) and health-checked before reuse | One new connection per HTTP request is slow on PostgreSQL | Set `POSTGRES_CONN_MAX_AGE=0` |
 | 7 | `/api/schema/` added next to `/api/docs/`; both open to anyone | Report 4.5 opens `/api/docs/` to anyone; the page cannot work without the schema | `SERVE_PERMISSIONS` in `SPECTACULAR_SETTINGS` (mutant O1 shows the effect) |
 | 8 | Swagger UI's files are served by FlowGuard itself (`drf-spectacular-sidecar`), never from a CDN | Works offline; no third-party script runs next to your tokens | Remove `SWAGGER_UI_DIST` and `SWAGGER_UI_FAVICON_HREF` |
@@ -77,7 +77,7 @@ In `PROJECT_STATE.md` decisions 1 to 5, 7, 8 and 10 to 12 are deviations 27 to 3
 | `workflows/filters.py` | `RequestFilter`: status, workflow, created_after, created_before |
 | `tests/test_api_docs.py` | the documentation page, the schema's accuracy, every route documented, no generator warnings (4 tests) |
 | `tests/test_listing.py` | filters, malformed filters, filters on the list only, pagination (14 tests) |
-| `docs/day09_walkthrough.md`, `docs/day09_bugs.md` | today's study and audit files |
+| `docs/week10_walkthrough.md`, `docs/week10_bugs.md` | this week's study and audit files |
 
 **Changed**
 
@@ -95,9 +95,9 @@ In `PROJECT_STATE.md` decisions 1 to 5, 7, 8 and 10 to 12 are deviations 27 to 3
 | `requirements.txt` | psycopg, drf-spectacular, drf-spectacular-sidecar, django-filter |
 | `.env.example` | the PostgreSQL variables |
 | `tests/test_accounts.py`, `test_permissions.py`, `test_transitions.py`, `test_workflow_admin.py`, `test_workflow_api.py`, `test_audit.py` | new rules, and lists now read `["results"]` |
-| `scripts/smoke_day2.py` to `smoke_day5.py`, `scripts/tamper_demo.py` | lists now read `["results"]`; `smoke_day5.py` follows `next` through the audit pages |
+| `scripts/smoke_week3.py` to `smoke_week6.py`, `scripts/tamper_demo.py` | lists now read `["results"]`; `smoke_week6.py` follows `next` through the audit pages |
 | `scripts/mutation_check.py` | runs every copy on SQLite; 50 → 69 mutants |
-| `docs/PROJECT_STATE.md` | Day 9 section, snapshot, routes, deviations |
+| `docs/PROJECT_STATE.md` | Week 10 section, snapshot, routes, deviations |
 
 **No migration.** `makemigrations --check`: "No changes detected". The role-name rule lives in `save()`, not in the database.
 
@@ -107,7 +107,7 @@ In `PROJECT_STATE.md` decisions 1 to 5, 7, 8 and 10 to 12 are deviations 27 to 3
 
 ## 3. Step 1 (follow-up A): each review step is a different person
 
-**The problem (Day 8 FIND-02).** fiona manages the Finance team and holds FINANCE. On frank's 90,000 claim she approved as his manager (PENDING_MANAGER → PENDING_FINANCE), then again as finance (→ APPROVED). Two steps, one person: the control the second step exists for was gone.
+**The problem (Week 9 FIND-02).** fiona manages the Finance team and holds FINANCE. On frank's 90,000 claim she approved as his manager (PENDING_MANAGER → PENDING_FINANCE), then again as finance (→ APPROVED). Two steps, one person: the control the second step exists for was gone.
 
 **The rule.** In `workflows/permissions.py`, `refusal()` decides whether a user may act on this particular request. After "nobody reviews their own request" it now says:
 
@@ -120,15 +120,15 @@ In `PROJECT_STATE.md` decisions 1 to 5, 7, 8 and 10 to 12 are deviations 27 to 3
         return "you already acted on an earlier step of this request"
 ```
 
-**Why "any history row" is the right test.** Every transition writes one `RequestHistory` row with its `actor` (Day 4). Only the creator may move a draft (Day 4 rule), and the creator is already refused one line above. So any history row whose actor is this user means this user already reviewed this request. The refusal is a 403 with code `not_permitted_on_request`, the same code as the other object-level refusals.
+**Why "any history row" is the right test.** Every transition writes one `RequestHistory` row with its `actor` (Week 5). Only the creator may move a draft (Week 5 rule), and the creator is already refused one line above. So any history row whose actor is this user means this user already reviewed this request. The refusal is a 403 with code `not_permitted_on_request`, the same code as the other object-level refusals.
 
 **Why it costs no extra queries per row.** The list and detail views prefetch `"history"` (one query for the whole page), so `available_transitions` asks the rule without touching the database again. The query-count tests went up by exactly one query for this prefetch (request list: 7 queries, whatever the number of requests).
 
-**The race.** A double-click sends two "approve" calls at once. Both views read the request with an empty history. Was the rule then judged on that stale copy? No: `perform_transition()` first locks the row (`select_for_update`, Day 3) and re-reads the request **without** the view's prefetch, so `approval.history.all()` is a fresh query made after the first call has committed. `test_a_double_click_cannot_take_two_steps` proves it on PostgreSQL: two threads, fiona both times, one "ok" and one "refused", and the claim stops at PENDING_FINANCE with history `["frank", "fiona"]`. I also checked that the test catches the bug it is for: a copy of the engine that reuses the view's prefetched history fails it.
+**The race.** A double-click sends two "approve" calls at once. Both views read the request with an empty history. Was the rule then judged on that stale copy? No: `perform_transition()` first locks the row (`select_for_update`, Week 4) and re-reads the request **without** the view's prefetch, so `approval.history.all()` is a fresh query made after the first call has committed. `test_a_double_click_cannot_take_two_steps` proves it on PostgreSQL: two threads, fiona both times, one "ok" and one "refused", and the claim stops at PENDING_FINANCE with history `["frank", "fiona"]`. I also checked that the test catches the bug it is for: a copy of the engine that reuses the view's prefetched history fails it.
 
-**What it changes in the action table** (`tests/test_permissions.py`). In frank's claim at PENDING_FINANCE, fiona's cells changed from "APPROVED, marked KNOWN GAP" to `OBJECT` (403 object-level), with the comment "she took the manager step: two steps, two people (Day 9)". grace was added as an actor in every situation.
+**What it changes in the action table** (`tests/test_permissions.py`). In frank's claim at PENDING_FINANCE, fiona's cells changed from "APPROVED, marked KNOWN GAP" to `OBJECT` (403 object-level), with the comment "she took the manager step: two steps, two people (Week 10)". grace was added as an actor in every situation.
 
-**What it costs.** A future workflow that sends a request back for changes ("return to the manager") could not be reviewed again by the same manager. No workflow today has such a loop. See section 13.
+**What it costs.** A future workflow that sends a request back for changes ("return to the manager") could not be reviewed again by the same manager. No workflow this week has such a loop. See section 13.
 
 ---
 
@@ -151,7 +151,7 @@ Who completes a claim above 50,000 now (manager step, then finance step):
 |---|---|---|---|
 | alice | bob | frank, grace or fiona | action table |
 | frank | fiona | grace (not fiona: rule A) | action table; live run |
-| fiona | admin (her own request escalates, Day 5) | frank or grace | a throwaway probe: frank and grace 403 `role_not_permitted` at the manager step, admin → PENDING_FINANCE, then admin 403 (no FINANCE), grace → APPROVED |
+| fiona | admin (her own request escalates, Week 6) | frank or grace | a throwaway probe: frank and grace 403 `role_not_permitted` at the manager step, admin → PENDING_FINANCE, then admin 403 (no FINANCE), grace → APPROVED |
 
 Without grace, frank's claim would now be stuck at PENDING_FINANCE: fiona already acted, and frank cannot review his own claim. Rules A and B depend on each other.
 
@@ -207,7 +207,7 @@ else:
 |---|---|---|
 | `DATABASE` | `postgresql` | `sqlite` for a local file instead; anything else stops the project |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | `flowguard`, `flowguard`, empty | which database, as whom |
-| `POSTGRES_HOST`, `POSTGRES_PORT` | `localhost`, `5432` | where the server is (`db` in Docker on Day 10) |
+| `POSTGRES_HOST`, `POSTGRES_PORT` | `localhost`, `5432` | where the server is (`db` in Docker in Week 11) |
 | `POSTGRES_CONN_MAX_AGE` | `60` | seconds a connection is reused; `0` = a new one per request |
 
 `CONN_MAX_AGE` keeps a connection open between requests instead of opening a new one each time (opening one costs a few milliseconds and a server process on PostgreSQL). `CONN_HEALTH_CHECKS` tests a reused connection first, so a database restart does not make the next request fail.
@@ -259,7 +259,7 @@ path("api/schema/", SpectacularAPIView.as_view(), name="schema"),          # the
 path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),  # the page
 ```
 
-**Where the generator needed help** (each was a warning on the first run; see day09_bugs):
+**Where the generator needed help** (each was a warning on the first run; see week10_bugs):
 
 1. `queryset = Workflow.objects.none()` and `queryset = Request.objects.none()` on the viewsets. The generator calls `get_queryset()` without a logged-in user, which fails, so it could not tell the type of `{id}`. The class attribute only names the model; `get_queryset()` still decides what anyone sees.
 2. `create` takes a `RequestCreateSerializer` but answers with a `RequestSerializer`: `@extend_schema(request=..., responses={201: ...})`.
@@ -302,7 +302,7 @@ class RequestFilter(django_filters.FilterSet):
 
 Line by line:
 
-- `status` compares the current state's name exactly: `PENDING` and `pending` are different (state names are upper case by validation, Day 2).
+- `status` compares the current state's name exactly: `PENDING` and `pending` are different (state names are upper case by validation, Week 3).
 - `workflow` takes a whole number. `workflow__id` rather than `workflow_id` makes the schema say "integer"; Django still filters on the `workflow_id` column without a join (checked in the SQL: `WHERE "workflows_request"."workflow_id" = 2`). A number beyond PostgreSQL's range matches nothing: Django skips the query (no 500).
 - `created_on_or()` builds both date filters, so they cannot drift apart. `date__gte` / `date__lte` compare the calendar day of `created_at` **in UTC** (the project's `TIME_ZONE`), both ends included. `input_formats=["%Y-%m-%d"]` refuses `10/01/2026`; without it Django reads that as 1 October.
 
@@ -316,7 +316,7 @@ Line by line:
         return super().filter_queryset(queryset) if self.action == "list" else queryset
 ```
 
-The filters are applied to `get_queryset()`, which starts from `visible_requests()` (Day 4). So a filter can only **narrow** what you may already see. bob filtering `?status=PENDING` gets alice's pending leave and never carol's, who is in Sales. `filter_queryset()` keeps the filters on the list: without it DRF also applies them when it looks up one request, and `GET /api/requests/5/?status=APPROVED` answered 404 for a pending request (found in the review, section 11).
+The filters are applied to `get_queryset()`, which starts from `visible_requests()` (Week 5). So a filter can only **narrow** what you may already see. bob filtering `?status=PENDING` gets alice's pending leave and never carol's, who is in Sales. `filter_queryset()` keeps the filters on the list: without it DRF also applies them when it looks up one request, and `GET /api/requests/5/?status=APPROVED` answered 404 for a pending request (found in the review, section 11).
 
 **What the tests pin** (`test_filters_narrow_what_the_caller_sees`, bob as caller; data: alice's leave draft on 5 Jan, her leave pending on 10 Jan, her expense pending on 15 Jan, carol's leave pending on 10 Jan):
 
@@ -350,7 +350,7 @@ class PageNumberPagination(pagination.PageNumberPagination):
 
 and in `REST_FRAMEWORK`: `"DEFAULT_PAGINATION_CLASS": "config.pagination.PageNumberPagination"`.
 
-**This changes every list response** (a breaking change for any client written on Days 2 to 8):
+**This changes every list response** (a breaking change for any client written in Weeks 3 to 9):
 
 ```json
 {"count": 101, "next": "http://.../api/requests/?page=2", "previous": null, "results": [ ... 20 requests ... ]}
@@ -368,7 +368,7 @@ Ordering is unchanged: requests newest first (`-created_at, -id`), the audit tra
 
 | Test | Proves |
 |---|---|
-| `test_documentation_page_works_and_lists_filter_by_status` | **the Day 9 "done when"**: the page loads Swagger UI from `/static/` only, points at `/api/schema/`, and the request list offers status, workflow, created_after, created_before, page, page_size |
+| `test_documentation_page_works_and_lists_filter_by_status` | **the Week 10 "done when"**: the page loads Swagger UI from `/static/` only, points at `/api/schema/`, and the request list offers status, workflow, created_after, created_before, page, page_size |
 | `test_schema_describes_what_the_api_does` | `workflow` is an integer; history is a plain array with only `{id}`; a refused transition documents 400, 403 and 409 with exactly the engine's 5 codes |
 | `test_every_api_route_is_documented` | the schema's routes equal the route table's (minus the two docs routes) |
 | `test_schema_generates_without_warnings` | `spectacular --validate --fail-on-warn` exits 0 |
@@ -380,13 +380,13 @@ Ordering is unchanged: requests newest first (`-created_at, -id`), the audit tra
 
 Test files: 11 → 13. Tests: 296 → 324 (+27 on PostgreSQL: test_listing +14, test_api_docs +4, test_permissions +4, test_accounts +3, test_transitions +1, test_workflow_admin +1). Existing tests that read lists now read `response.data["results"]`; the query counts went up by one for the history prefetch and one for the page count.
 
-**Scripts.** `smoke_day2.py` to `smoke_day5.py` and `tamper_demo.py` read `["results"]`; `smoke_day5.py` follows `next` links to read the whole audit trail. `mutation_check.py` forces `DATABASE=sqlite` in each copy, because four parallel copies on one PostgreSQL test database would fight over it.
+**Scripts.** `smoke_week3.py` to `smoke_week6.py` and `tamper_demo.py` read `["results"]`; `smoke_week6.py` follows `next` links to read the whole audit trail. `mutation_check.py` forces `DATABASE=sqlite` in each copy, because four parallel copies on one PostgreSQL test database would fight over it.
 
 ---
 
 ## 11. Step 9: baseline, live run, code review, re-test
 
-**Baseline before today:** the Day 8 files in the project folder were identical to the working copy; SQLite 293 passed, 3 skipped; PostgreSQL 296 passed.
+**Baseline before this week:** the Week 9 files in the project folder were identical to the working copy; SQLite 293 passed, 3 skipped; PostgreSQL 296 passed.
 
 **After the build:** PostgreSQL 318 passed; SQLite 314 passed, 4 skipped. `spectacular --validate --fail-on-warn`: exit 0. `makemigrations --check`: no changes.
 
@@ -410,9 +410,9 @@ verify: 200 True 58
 audit page 1: 58 20 http://127.0.0.1:8009/api/audit/?page=2
 ```
 
-`smoke_day1.py` to `smoke_day5.py` against the same server: "All checks passed." five times. `tamper_demo.py`: every check passed, including tamper detected at #52, the deleted newest entry not detected by the chain (as documented on Day 6), and everything put back. The headless-Chrome render is described in section 7.
+`smoke_week2.py` to `smoke_week6.py` against the same server: "All checks passed." five times. `tamper_demo.py`: every check passed, including tamper detected at #52, the deleted newest entry not detected by the chain (as documented in Week 7), and everything put back. The headless-Chrome render is described in section 7.
 
-**Code review: how much was simplified.** Today's application code (the 12 files above, not tests): 462 code lines at the end of Day 8 (comments and docstrings not counted), **588 after the build, 587 after the review**. Non-blank lines including comments: 630, 799, 805. In plain words: **the review did not make today's code shorter**. It removed 3 code lines and added 2 to fix a bug. Most of today's code is declarative (settings, decorators, one filter class), and there was little to cut. What the review produced instead:
+**Code review: how much was simplified.** This week's application code (the 12 files above, not tests): 462 code lines at the end of Week 9 (comments and docstrings not counted), **588 after the build, 587 after the review**. Non-blank lines including comments: 630, 799, 805. In plain words: **the review did not make this week's code shorter**. It removed 3 code lines and added 2 to fix a bug. Most of this week's code is declarative (settings, decorators, one filter class), and there was little to cut. What the review produced instead:
 
 1. **Bug:** `?workflow=1.5` and `?workflow=1e0` answered for workflow 1. `NumberFilter` reads a decimal and the database truncates it. Fixed with `WholeNumberFilter` (400 "Enter a whole number.").
 2. **Bug:** `GET /api/requests/5/?status=APPROVED` was a 404 for a pending request, and `?workflow=abc` on a detail URL a 400, because DRF applies list filters when it looks up one object. Fixed with `filter_queryset()` (decision 12).
@@ -422,9 +422,9 @@ audit page 1: 58 20 http://127.0.0.1:8009/api/audit/?page=2
 6. **Proof of a race:** the four-eyes rule was checked under concurrency (section 3) and a test was added.
 7. **Test gaps** seen while writing the new mutants, and closed: the seed test checked only bob; nothing tested a typo in `DATABASE`; the docs test checked a substring that a CDN mirroring the same path would also match; the history schema and the refusal codes were untested.
 
-**Re-test after the review:** PostgreSQL 324 passed; SQLite 319 passed, 5 skipped; both again in reverse file order; the 4 PostgreSQL race tests 3 times in a row; coverage 97% / 96%; `makemigrations --check` no changes; `spectacular --validate --fail-on-warn` exit 0; ruff clean except the 6 old long lines in the Day 2/3 smoke scripts. A fresh virtualenv built only from `requirements.txt`: 324 passed and 319 + 5 skipped.
+**Re-test after the review:** PostgreSQL 324 passed; SQLite 319 passed, 5 skipped; both again in reverse file order; the 4 PostgreSQL race tests 3 times in a row; coverage 97% / 96%; `makemigrations --check` no changes; `spectacular --validate --fail-on-warn` exit 0; ruff clean except the 6 old long lines in the Week 3/4 smoke scripts. A fresh virtualenv built only from `requirements.txt`: 324 passed and 319 + 5 skipped.
 
-**Mutation check: 69 of 69 caught** in 4 min 40 s (50 from earlier days, all anchors still valid, plus 19 new):
+**Mutation check: 69 of 69 caught** in 4 min 40 s (50 from earlier weeks, all anchors still valid, plus 19 new):
 
 | New | Breaks |
 |---|---|
@@ -440,7 +440,7 @@ Checked by hand on PostgreSQL, because their tests skip on SQLite: the UTF-8 che
 
 | Report | Where |
 |---|---|
-| 5.3 Day 9 "the documentation page works and lists filter by status" | `test_documentation_page_works_and_lists_filter_by_status`; headless-Chrome render; live run |
+| 5.3 Day 9 (Week 10) "the documentation page works and lists filter by status" | `test_documentation_page_works_and_lists_filter_by_status`; headless-Chrome render; live run |
 | 5.1 PostgreSQL | `config/settings.py` default; full suite on PostgreSQL |
 | FR11 filter by status, workflow and date, with paginated results | `workflows/filters.py`, `config/pagination.py`; `tests/test_listing.py` |
 | NFR7 every endpoint in OpenAPI with an interactive Swagger interface | `/api/schema/`, `/api/docs/`; `test_every_api_route_is_documented`, `test_schema_generates_without_warnings` |
@@ -448,7 +448,7 @@ Checked by hand on PostgreSQL, because their tests skip on SQLite: the UTF-8 che
 | 4.5 404 rather than 403 outside your scope | filters start from `visible_requests()`; `test_filters_apply_to_the_list_only` |
 | 4.6 secrets and credentials from the environment | `POSTGRES_*` variables; `.env.example` |
 
-### How to verify Day 9 yourself (Windows PowerShell)
+### How to verify Week 10 yourself (Windows PowerShell)
 
 1. **Install PostgreSQL 16** with the installer from postgresql.org, and note the password you give the `postgres` user.
 2. **Create the user and the database** (the user needs CREATEDB so the tests can create their own database):
@@ -474,7 +474,7 @@ Checked by hand on PostgreSQL, because their tests skip on SQLite: the UTF-8 che
    ```
 5. Open <http://127.0.0.1:8000/api/docs/> and follow "Using the page" in section 7. Try `?status=PENDING_MANAGER`, `?created_after=13/12/2026` (400), `?page_size=2` (look at `next`).
 6. Without PostgreSQL: `$env:DATABASE="sqlite"; python -m pytest` → 319 passed, 5 skipped.
-7. `python scripts\mutation_check.py F1 L4 L9 O3` checks four of today's rules in about a minute.
+7. `python scripts\mutation_check.py F1 L4 L9 O3` checks four of this week's rules in about a minute.
 
 ### Check your understanding
 
@@ -492,30 +492,30 @@ Checked by hand on PostgreSQL, because their tests skip on SQLite: the UTF-8 che
 
 ## 13. Where this design will fail (tech-lead review)
 
-1. **Swagger UI will be a blank page in production unless static files are served.** Today `runserver` with `DEBUG=True` serves `/static/`. With `DEBUG=False` under gunicorn in Docker (Day 10), nobody serves the sidecar files, and `/api/docs/` (the report's demo page) loads an empty shell. Day 10 needs `collectstatic` plus WhiteNoise, or a web server in front. This is the single most likely Day 10 failure.
+1. **Swagger UI will be a blank page in production unless static files are served.** This week `runserver` with `DEBUG=True` serves `/static/`. With `DEBUG=False` under gunicorn in Docker (Week 11), nobody serves the sidecar files, and `/api/docs/` (the report's demo page) loads an empty shell. Week 11 needs `collectstatic` plus WhiteNoise, or a web server in front. This is the single most likely Week 11 failure.
 2. **The schema is a map for attackers.** `/api/schema/` tells anyone, without a login, every route, every field and every error code. The report asks for this (4.5), and the API does not rely on secrecy, but production deployments often close it (`SERVE_PERMISSIONS`). Decide before anything is public.
-3. **The four-eyes rule forbids "send back".** A manager who returned a request for changes could not review the corrected version. Fine today (no loops); a blocker the day a workflow gets a "request changes" transition. Then the rule must become "not two **consecutive** review steps" or "not two steps of different roles", which is harder to state and to test.
+3. **The four-eyes rule forbids "send back".** A manager who returned a request for changes could not review the corrected version. Fine this week (no loops); a blocker the day a workflow gets a "request changes" transition. Then the rule must become "not two **consecutive** review steps" or "not two steps of different roles", which is harder to state and to test.
 4. **Page numbers drift on a live list.** Requests are newest first; a request created between reading page 1 and page 2 pushes one row onto page 2 again (a duplicate on screen), and a deleted one skips a row. Cursor pagination fixes this but loses "page 7 of 12". The audit trail is not affected (it only grows at the end).
 5. **Every page pays a `COUNT(*)`.** On a million visible requests the count costs more than the page itself. Fine for this project's scale; it is the first thing to remove under load.
 6. **Date filters cannot use an index.** `created_at::date >= ...` is computed per row, and `created_at` has no index anyway. A range on the raw timestamp with an index would scale; at this scale it does not matter.
-7. **Connections per worker.** With `CONN_MAX_AGE=60`, every gunicorn worker thread holds its own connection. 4 workers × 8 threads is 32 connections; PostgreSQL's default limit is 100. Day 10 must size workers with that in mind.
+7. **Connections per worker.** With `CONN_MAX_AGE=60`, every gunicorn worker thread holds its own connection. 4 workers × 8 threads is 32 connections; PostgreSQL's default limit is 100. Week 11 must size workers with that in mind.
 8. **Pagination broke every existing client, silently for scripts.** A script that did `for w in response.json()` now iterates over the keys `count`, `next`, `previous`, `results`. There is no API version to signal it. Acceptable before the first release; never after.
-9. **The rename guard is only in `save()`.** A `QuerySet.update()` or a migration with raw SQL can still rename MANAGER. Nothing does that today.
+9. **The rename guard is only in `save()`.** A `QuerySet.update()` or a migration with raw SQL can still rename MANAGER. Nothing does that this week.
 
 ### Harsh truth
 
-The "done when" is the weakest of the plan: "the documentation page works and lists filter by status" was true as soon as two packages were installed and two URLs added. Everything the generator guessed was wrong in a way the page would have shown with a straight face: `{id}` without a type, `transition` taking a full request object, `history` offering pagination it does not do, `verify` returning nothing. The page "worked". Today's value is not the page; it is that `--fail-on-warn` and three schema tests now make the documentation fail the build when it lies. And the two real bugs of the day (`1.5` read as 1, `10/01/2026` read as 1 October) were in the 30 lines of filter code, not in the three packages. Both returned 200 with plausible data. Filters are input parsing, and input parsing is where APIs lie quietly.
+The "done when" is the weakest of the plan: "the documentation page works and lists filter by status" was true as soon as two packages were installed and two URLs added. Everything the generator guessed was wrong in a way the page would have shown with a straight face: `{id}` without a type, `transition` taking a full request object, `history` offering pagination it does not do, `verify` returning nothing. The page "worked". This week's value is not the page; it is that `--fail-on-warn` and three schema tests now make the documentation fail the build when it lies. And the two real bugs of the day (`1.5` read as 1, `10/01/2026` read as 1 October) were in the 30 lines of filter code, not in the three packages. Both returned 200 with plausible data. Filters are input parsing, and input parsing is where APIs lie quietly.
 
 ### Decisions for you
 
-1. **Serving static files on Day 10** (point 1). Recommended: WhiteNoise (one package, one middleware line, `collectstatic` in the Dockerfile) rather than an extra nginx container, which report 7's two containers do not include.
+1. **Serving static files in Week 11** (point 1). Recommended: WhiteNoise (one package, one middleware line, `collectstatic` in the Dockerfile) rather than an extra nginx container, which report 7's two containers do not include.
 2. **Close the schema in production?** (point 2). Recommended: keep it open, as the report says, for this project; note it in the README's security section.
-3. Unchanged from earlier days: external anchor for `last_hash` (Day 10), keyed hash (HMAC), request reconciliation (Day 11), one run of a mechanical mutation tool (Day 11).
+3. Unchanged from earlier weeks: external anchor for `last_hash` (Week 11), keyed hash (HMAC), request reconciliation (Week 12), one run of a mechanical mutation tool (Week 12).
 
 ---
 
-## What Day 10 builds on
+## What Week 11 builds on
 
-Day 10 in the plan: Docker Compose (web + db), environment from `.env`, `seed_demo` creating both workflows, and the README. Today's settings already read every database value from the environment (`POSTGRES_HOST=db` in Compose), the UTF-8 check will refuse a wrongly created database before `migrate`, and the suite runs on PostgreSQL by default. Open for Day 10: static files for Swagger UI (point 1), the number of workers against PostgreSQL connections (point 7), and the database user needing CREATEDB only for tests.
+Week 11 in the plan (the SDLC report's Day 10): Docker Compose (web + db), environment from `.env`, `seed_demo` creating both workflows, and the README. This week's settings already read every database value from the environment (`POSTGRES_HOST=db` in Compose), the UTF-8 check will refuse a wrongly created database before `migrate`, and the suite runs on PostgreSQL by default. Open for Week 11: static files for Swagger UI (point 1), the number of workers against PostgreSQL connections (point 7), and the database user needing CREATEDB only for tests.
 
-Day 10 starts only when you say **continue for day 10**.
+Week 11 starts only when you say **continue for week 11**.

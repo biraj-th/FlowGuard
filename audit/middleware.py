@@ -1,5 +1,5 @@
 """
-Who is acting, for audit entries written by signal handlers (Day 6).
+Who is acting, for audit entries written by signal handlers (Week 7).
 
 Signal handlers (accounts/signals.py) receive the changed object, never the
 request, so they cannot see who made the change. This middleware keeps the

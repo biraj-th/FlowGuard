@@ -1,4 +1,4 @@
-"""OpenAPI documentation (NFR7, Day 9): /api/schema/ and the Swagger UI at
+"""OpenAPI documentation (NFR7, Week 10): /api/schema/ and the Swagger UI at
 /api/docs/, both open to anyone (report 4.5)."""
 
 import json
@@ -20,7 +20,7 @@ def schema(api_client) -> dict:
 
 
 def test_documentation_page_works_and_lists_filter_by_status(api_client, schema):
-    """Day 9 'done when', as far as a test can see it: the page loads Swagger
+    """Week 10 'done when', as far as a test can see it: the page loads Swagger
     UI from this server and points it at the schema, and the schema offers
     ?status= (with the other FR11 filters) on the request list."""
     page = api_client.get("/api/docs/").content.decode()

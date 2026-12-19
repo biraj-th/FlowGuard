@@ -42,7 +42,7 @@ DEBUG = env_bool("DJANGO_DEBUG", default=False)
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 # The key signs every JWT: a known or short key lets anyone mint an admin token.
-# With DEBUG off (the Docker image, Day 10) a key under 50 characters is refused,
+# With DEBUG off (the Docker image, Week 11) a key under 50 characters is refused,
 # which includes .env.example's placeholder; with DEBUG on, an empty key gets a
 # dev-only fallback.
 if not DEBUG and len(SECRET_KEY) < 50:
@@ -54,7 +54,7 @@ SECRET_KEY = SECRET_KEY or "django-insecure-dev-only-change-me"
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
-# HTTPS (Day 10). Switch on only where a proxy or load balancer terminates TLS
+# HTTPS (Week 11). Switch on only where a proxy or load balancer terminates TLS
 # and sets X-Forwarded-Proto. Off by default because `docker compose up` serves
 # plain HTTP on localhost, where a redirect to https:// would lock the browser
 # out and an HSTS header would stick to "localhost" for every other project.
@@ -86,8 +86,8 @@ INSTALLED_APPS = [
     # Third party
     "rest_framework",
     "rest_framework_simplejwt",
-    "django_filters",  # filtering (FR11, Day 9)
-    "drf_spectacular",  # OpenAPI schema and Swagger UI (NFR7, Day 9)
+    "django_filters",  # filtering (FR11, Week 10)
+    "drf_spectacular",  # OpenAPI schema and Swagger UI (NFR7, Week 10)
     "drf_spectacular_sidecar",  # Swagger UI's files, served from here instead of a CDN
     # Local apps
     "accounts",
@@ -98,7 +98,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     # Serves /static/ (Swagger UI, admin) under gunicorn, where DEBUG is off
-    # and runserver's static handler does not exist (day09_bugs FIND-01).
+    # and runserver's static handler does not exist (week10_bugs FIND-01).
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -130,7 +130,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 
 # --------------------------------------------------------------------------
-# Database: PostgreSQL from Day 9 (SDLC report, section 5.1), for its row
+# Database: PostgreSQL from Week 10 (SDLC report, section 5.1), for its row
 # locks, which the engine and the audit chain rely on. Credentials come from
 # the environment only (4.6). DATABASE=sqlite runs on a local file instead,
 # for a quick try without a server; the concurrency tests then skip.
@@ -198,16 +198,16 @@ REST_FRAMEWORK = {
     # NFR2: deny by default. Any endpoint that should be public must opt out.
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     # Brute-force brake on the login endpoint (see accounts.views). An empty
-    # LOGIN_THROTTLE_RATE= means the default (it broke every login: day06 LATENT-12).
+    # LOGIN_THROTTLE_RATE= means the default (it broke every login: week07 LATENT-12).
     "DEFAULT_THROTTLE_RATES": {
         "login": os.environ.get("LOGIN_THROTTLE_RATE") or "10/min",
     },
-    # FR11: every list is paginated (Day 9): {"count", "next", "previous", "results"}.
+    # FR11: every list is paginated (Week 10): {"count", "next", "previous", "results"}.
     "DEFAULT_PAGINATION_CLASS": "config.pagination.PageNumberPagination",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
-# NFR7: OpenAPI 3 schema at /api/schema/, Swagger UI at /api/docs/ (Day 9).
+# NFR7: OpenAPI 3 schema at /api/schema/, Swagger UI at /api/docs/ (Week 10).
 SPECTACULAR_SETTINGS = {
     "TITLE": "FlowGuard API",
     "DESCRIPTION": (
@@ -254,7 +254,7 @@ STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     # Adds gzipped copies (swagger-ui-bundle.js: 1.6 MB, 0.43 MB gzipped). Not the
     # "Manifest" variant: with DEBUG off it refuses to render any page whose
-    # files were not collected first, which failed 10 tests (day10_bugs).
+    # files were not collected first, which failed 10 tests (week11_bugs).
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
 
@@ -262,7 +262,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
 # --------------------------------------------------------------------------
-# Logging (Day 10). Django's default prints errors only when DEBUG is on, so
+# Logging (Week 11). Django's default prints errors only when DEBUG is on, so
 # under gunicorn a 500's traceback went nowhere. Send it to the console, which
 # `docker compose logs web` shows.
 # --------------------------------------------------------------------------

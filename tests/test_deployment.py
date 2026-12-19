@@ -1,6 +1,6 @@
-"""Deployment (Day 10, report 7): what the Docker image relies on, tested
+"""Deployment (Week 11, report 7): what the Docker image relies on, tested
 without Docker. With DEBUG off, as in the container: static files are served
-(day09_bugs FIND-01), the deploy check is clean behind HTTPS, a weak secret
+(week10_bugs FIND-01), the deploy check is clean behind HTTPS, a weak secret
 key stops the project, and errors reach the console. Plus the files that run
 inside Linux containers keep LF line endings on a Windows checkout."""
 
@@ -18,7 +18,7 @@ from .conftest import STRONG_KEY, run_python
 pytestmark = pytest.mark.django_db
 
 def test_swagger_ui_and_admin_styles_are_served_with_debug_off(client, settings, tmp_path):
-    """The Day 9 carry-over: under gunicorn nothing served /static/, so
+    """The Week 10 carry-over: under gunicorn nothing served /static/, so
     /api/docs/ was a page without its JavaScript. collectstatic as in the
     Dockerfile, then every file the page and the admin load must answer 200."""
     settings.STATIC_ROOT = tmp_path
@@ -102,7 +102,7 @@ def test_compose_keeps_the_database_private_and_debug_off():
 
 def test_the_image_lets_in_the_demo_client():
     """.dockerignore denies everything not listed: without this line the site
-    root is a 500 in the container and fine everywhere else (Day 11)."""
+    root is a 500 in the container and fine everywhere else (Week 12)."""
     allowed = (settings.BASE_DIR / ".dockerignore").read_text().splitlines()
 
     assert "!" + views.CLIENT.relative_to(settings.BASE_DIR).as_posix() in allowed

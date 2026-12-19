@@ -1,7 +1,7 @@
-"""Day 6: chain verification and tamper detection (FR10; report 4.4).
+"""Week 7: chain verification and tamper detection (FR10; report 4.4).
 
 Done when: editing a database row makes verification report the broken link.
-Every tampering below uses raw SQL, the one path Django cannot block (Day 5).
+Every tampering below uses raw SQL, the one path Django cannot block (Week 6).
 TC numbers refer to section 6.2 of the report.
 """
 
@@ -57,7 +57,7 @@ def test_an_empty_chain_verifies():
     assert verify_chain() == {"valid": True, "checked": 0, "last_hash": GENESIS_HASH}
 
 
-# --- Day 6 'done when': editing any column is reported at that entry (TC13) -------------
+# --- Week 7 'done when': editing any column is reported at that entry (TC13) -------------
 
 
 @pytest.mark.parametrize(
@@ -184,7 +184,7 @@ def test_known_limit_a_rewrite_with_every_hash_recomputed_goes_unnoticed(trail):
 
 def test_known_limit_editing_a_request_in_its_own_table_goes_unnoticed(trail, as_user, org, leave_request):
     """The chain protects its own entries, not the business tables. The log
-    still says APPROVED, but nothing compares the two yet (Day 6 decision 3)."""
+    still says APPROVED, but nothing compares the two yet (Week 7 decision 3)."""
     rejected = leave_request.workflow.states.get(name="REJECTED")
     sql("UPDATE workflows_request SET current_state_id = %s WHERE id = %s", rejected.pk, leave_request.pk)
 

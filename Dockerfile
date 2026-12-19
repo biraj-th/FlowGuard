@@ -1,4 +1,4 @@
-# FlowGuard web image (Day 10, report 7): Django under gunicorn, static files
+# FlowGuard web image (Week 11, report 7): Django under gunicorn, static files
 # served by WhiteNoise. Started with the database by `docker compose up`.
 FROM python:3.12-slim
 

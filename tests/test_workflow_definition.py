@@ -1,4 +1,4 @@
-"""The definition validator (Day 2) and the conditions (Day 8). Pure
+"""The definition validator (Week 3) and the conditions (Week 9). Pure
 functions, no database."""
 
 import copy
@@ -209,7 +209,7 @@ def test_condition_shape_validation(condition, ok):
     assert (condition_errors(condition) == []) is ok
 
 
-# --- Evaluation (Day 8) ---------------------------------------------------------------
+# --- Evaluation (Week 9) ---------------------------------------------------------------
 
 
 def req(amount=None, **data):

@@ -1,5 +1,5 @@
 """
-Workflow engine data model (Day 2).
+Workflow engine data model (Week 3).
 
 A workflow is a finite state machine stored as rows, not code:
 
@@ -10,7 +10,7 @@ A workflow is a finite state machine stored as rows, not code:
        |
        +--< Request (sits in exactly one State at a time)
                |
-               +--< RequestHistory (one row per transition, Day 4)
+               +--< RequestHistory (one row per transition, Week 5)
 
 What the DATABASE enforces (cannot be bypassed, even by the admin site or a
 raw ORM call):
@@ -28,7 +28,7 @@ services.validate_definition()):
   * whole-graph rules: exactly one initial state, at least one final state,
     every state reachable, no dead ends, no exits from final states, every
     transition has at least one role, ambiguous transitions need conditions.
-  A raw ORM call can still break these. Day 3's engine must not trust them
+  A raw ORM call can still break these. Week 4's engine must not trust them
   blindly.
 """
 
@@ -146,7 +146,7 @@ class Request(models.Model):
     """One instance of a workflow, e.g. alice's leave request.
 
     current_state must only ever change through the transition engine
-    (Day 3). Nothing else, including the admin site, may write it.
+    (Week 4). Nothing else, including the admin site, may write it.
     """
 
     workflow = models.ForeignKey(Workflow, on_delete=models.PROTECT, related_name="requests")
@@ -192,7 +192,7 @@ class RequestHistory(models.Model):
     same transaction as the state change. from_state/to_state are state NAMES,
     as the report lists them (no _id), so a row reads on its own. Every
     foreign key is PROTECT. Business history, not evidence: anyone with
-    database access can edit it; tamper detection is Day 5's audit chain."""
+    database access can edit it; tamper detection is Week 6's audit chain."""
 
     request = models.ForeignKey(Request, on_delete=models.PROTECT, related_name="history")
     transition = models.ForeignKey(Transition, on_delete=models.PROTECT, related_name="+")

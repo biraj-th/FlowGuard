@@ -1,4 +1,4 @@
-# FlowGuard Day 4 walkthrough: object-level checks and request history
+# FlowGuard Week 5 walkthrough: object-level checks and request history
 
 **Done when (from the plan):** cross-team approval is blocked.
 
@@ -9,7 +9,7 @@
 - bob tries to approve bob's own request: **403** `not_permitted_on_request`. Nobody reviews their own request.
 - bob tries to submit alice's draft: **403**. A draft belongs to its creator.
 - Every transition now writes a `RequestHistory` row with its comment, and `GET /api/requests/{id}/history/` returns them, with the same visibility as the request itself.
-- The two Day 3 strict-xfail tests pass without their markers.
+- The two Week 4 strict-xfail tests pass without their markers.
 
 **Test results on the final, shortened code:**
 
@@ -18,11 +18,11 @@
 | SQLite (project default) | **181 passed**, 1 skipped (PostgreSQL-only race test), 0 xfailed |
 | PostgreSQL 16 (sandbox check, not a project change) | **182 passed** |
 
-Day 3 ended at 145 tests (142 passed, 1 skipped, 2 xfailed). Day 4 ends at 182: 37 more, and no expected failures left.
+Week 4 ended at 145 tests (142 passed, 1 skipped, 2 xfailed). Week 5 ends at 182: 37 more, and no expected failures left.
 
-13 deliberate code breakages (mutations) were each caught, after one gap was found and closed. The 4 smoke scripts (Days 1 to 4) passed 38 of 38 checks against a live server, with no 500 in the server log. As a clean-room check, the delivered folder was rebuilt in an empty directory with a fresh venv from `requirements.txt`: migrations apply, `makemigrations --check` reports no changes, and the suite gives the same 181/1.
+13 deliberate code breakages (mutations) were each caught, after one gap was found and closed. The 4 smoke scripts (Weeks 2 to 5) passed 38 of 38 checks against a live server, with no 500 in the server log. As a clean-room check, the delivered folder was rebuilt in an empty directory with a fresh venv from `requirements.txt`: migrations apply, `makemigrations --check` reports no changes, and the suite gives the same 181/1.
 
-**Code review result:** Day 4's application code went from **174 to 168 added lines (−3%)**, net **137 to 131 (−4%)**, with zero regressions. The line count barely moved. The real gains were removing a second copy of the permission policy, two duplicated length limits and a duplicated JSON shape (Step 6).
+**Code review result:** Week 5's application code went from **174 to 168 added lines (−3%)**, net **137 to 131 (−4%)**, with zero regressions. The line count barely moved. The real gains were removing a second copy of the permission policy, two duplicated length limits and a duplicated JSON shape (Step 6).
 
 Every output quoted below was captured during the real build on 13 Dec 2026.
 
@@ -30,7 +30,7 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 
 ## Contents
 
-1. [Decisions taken today (and how to reverse them)](#1-decisions-taken-today-and-how-to-reverse-them)
+1. [Decisions taken this week (and how to reverse them)](#1-decisions-taken-this-week-and-how-to-reverse-them)
 2. [Files added and changed](#2-files-added-and-changed)
 3. [Step 1: the RequestHistory model and migration](#step-1-the-requesthistory-model-and-migration)
 4. [Step 2: the object-level rules](#step-2-the-object-level-rules-workflowspermissionspy)
@@ -41,21 +41,21 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 9. [Step 7: full suite after the refactor](#step-7-full-suite-after-the-refactor)
 10. [Step 8: mutation checks](#step-8-mutation-checks)
 11. [Step 9: live run and clean-room rebuild](#step-9-live-run-and-clean-room-rebuild)
-12. [How to verify Day 4 yourself](#how-to-verify-day-4-yourself)
+12. [How to verify Week 5 yourself](#how-to-verify-week-5-yourself)
 13. [Where this design will fail (tech-lead review)](#where-this-design-will-fail-tech-lead-review)
-14. [What Day 5 builds on](#what-day-5-builds-on)
+14. [What Week 6 builds on](#what-week-6-builds-on)
 
 ---
 
-## 1. Decisions taken today (and how to reverse them)
+## 1. Decisions taken this week (and how to reverse them)
 
-All of these can be reversed before Day 5 starts writing them into the hash-chained audit log.
+All of these can be reversed before Week 6 starts writing them into the hash-chained audit log.
 
 | # | Decision | Why | To reverse |
 |---|---|---|---|
-| D1 | **Visibility follows the report's access column:** owner, the creator's team manager, finance, admin. It is one table, `ROLE_SCOPE`, not a data-driven rule. | Day 3 asked for this to be decided today (Day 3 LATENT-02). The strict-report rule wins, as it did for the `Request` name. | Add a `scope` field to `Role` (one migration) and read it instead of `ROLE_SCOPE`. |
+| D1 | **Visibility follows the report's access column:** owner, the creator's team manager, finance, admin. It is one table, `ROLE_SCOPE`, not a data-driven rule. | Week 4 asked for this to be decided this week (Week 4 LATENT-02). The strict-report rule wins, as it did for the `Request` name. | Add a `scope` field to `Role` (one migration) and read it instead of `ROLE_SCOPE`. |
 | D2 | **A draft belongs to its creator.** While a request is in its workflow's initial state, only the creator can move it on. | Without it, bob (who holds EMPLOYEE, the submit role, and can see alice's request) could submit alice's draft on alice's behalf. A role-based version of this rule broke manager-started workflows (DESIGN-01 in the bug log). | Remove the `is_initial` branch in `refusal()`. |
-| D3 | **Nobody reviews their own request**, whatever their role: MANAGER, FINANCE or ADMIN. | Basic separation of duties; open since Day 1 (LATENT-02). The report does not say it, but approving your own leave makes the approval meaningless. | Remove the `if own` branch in `refusal()`. |
+| D3 | **Nobody reviews their own request**, whatever their role: MANAGER, FINANCE or ADMIN. | Basic separation of duties; open since Week 2 (LATENT-02). The report does not say it, but approving your own leave makes the approval meaningless. | Remove the `if own` branch in `refusal()`. |
 | D4 | **A role not listed in `ROLE_SCOPE` reaches its holder's own requests only.** | Deny by default (NFR2): a new approver role fails closed, never open. | Change the default in `scopes_of()`. |
 | D5 | **Team scope uses current teams**, not the teams at the time the request was created. | The report's `Request` table has no team column. Snapshotting would be a schema deviation. | Add `Request.team`, filled on creation. |
 | D6 | **Cross-team is 404 in the API, 403 in the engine.** | The report asks for both: TC07 expects 404 (query scoping, 4.6), and the engine's pseudocode (4.3) says 403. The API never lets a cross-team manager reach the engine. | Not recommended. |
@@ -72,8 +72,8 @@ All of these can be reversed before Day 5 starts writing them into the hash-chai
 |---|---|
 | `workflows/migrations/0002_requesthistory.py` | Creates the `workflows_requesthistory` table (generated by `makemigrations`) |
 | `tests/test_history.py` | 21 tests for history: writing, reading, visibility, atomicity, read-only |
-| `scripts/smoke_day4.py` | Live-server check for today's rules |
-| `docs/day04_walkthrough.md`, `docs/day04_bugs.md` | Today's docs |
+| `scripts/smoke_week5.py` | Live-server check for this week's rules |
+| `docs/week05_walkthrough.md`, `docs/week05_bugs.md` | This week's docs |
 
 **Changed**
 
@@ -88,7 +88,7 @@ All of these can be reversed before Day 5 starts writing them into the hash-chai
 | `accounts/serializers.py` | `UserSummarySerializer` (`{id, username}`), shared by `created_by` and `actor` |
 | `tests/test_permissions.py` | xfail markers removed; 16 more tests for the object-level rules |
 | `tests/test_transitions.py` | Race test uses two managers from the **same** team (BUG-02) and checks history |
-| `docs/PROJECT_STATE.md` | Day 4 section appended; snapshot, routes and deviations updated |
+| `docs/PROJECT_STATE.md` | Week 5 section appended; snapshot, routes and deviations updated |
 
 **Migration added:** `workflows.0002_requesthistory`. Nothing else in the schema changed: `makemigrations --check` reports `No changes detected` after the refactor too.
 
@@ -117,10 +117,10 @@ Field by field, against the report's table (4.2: `id, request_id, transition_id,
 | Field | Why it looks like this |
 |---|---|
 | `request` | Which request moved. `related_name="history"` gives `approval.history.all()`. |
-| `transition` | Which transition row was used. Lets you tell apart two transitions with the same name (from Day 8, conditional twins). |
+| `transition` | Which transition row was used. Lets you tell apart two transitions with the same name (from Week 9, conditional twins). |
 | `actor` | Who did it. |
 | `from_state`, `to_state` | State **names**, copied at the time (D7). The report writes `_id` for every foreign key, but not for these two. |
-| `comment` | The optional comment from `/transition/`. Stored at last (Day 3 accepted it and threw it away). |
+| `comment` | The optional comment from `/transition/`. Stored at last (Week 4 accepted it and threw it away). |
 | `timestamp` | Set once on insert (`auto_now_add`). |
 
 **`on_delete=models.PROTECT` on every foreign key.** Deleting a user who approved something, a transition that was used, or a request with history raises `ProtectedError` instead of silently deleting history. A test proves it for the approver and the request.
@@ -142,13 +142,13 @@ Migrations for 'workflows':
 
 `-n requesthistory` names the file. Without it Django picks a name like `0002_auto_...`. Apply it with `python manage.py migrate`.
 
-**What this table is not:** evidence. Anyone with database access can edit a history row, and nothing would notice. Tamper detection is the audit chain's job (Day 5). The report keeps the two apart on purpose (4.2).
+**What this table is not:** evidence. Anyone with database access can edit a history row, and nothing would notice. Tamper detection is the audit chain's job (Week 6). The report keeps the two apart on purpose (4.2).
 
 ---
 
 ## Step 2: the object-level rules (`workflows/permissions.py`)
 
-The report has two layers of authorisation (4.6): **role** checks ("what kind of user is this?", Day 3) and **object** checks ("is this request within the user's reach?", today).
+The report has two layers of authorisation (4.6): **role** checks ("what kind of user is this?", Week 4) and **object** checks ("is this request within the user's reach?", this week).
 
 ### 2a. Scopes
 
@@ -217,7 +217,7 @@ def may_act(user, approval, acting_roles) -> bool:
 
 **`acting_roles` is the key idea.** It is not all of the user's roles: it is the roles the user holds **that this transition allows**. bob holds EMPLOYEE and MANAGER. For `approve` (allows MANAGER) bob's acting roles are `{MANAGER}`; for `submit` (allows EMPLOYEE) they are `{EMPLOYEE}`. So bob is judged as a manager when approving and as an employee when submitting, never as "whichever role helps".
 
-**Why "draft" means "initial state".** Day 3 decided that the roles allowed on transitions leaving the initial state are the roles that **start** requests (`creator_roles()`). The same transitions are the creator's to perform. No transition name such as "submit" is hard-coded, so a new workflow needs no code change (NFR6).
+**Why "draft" means "initial state".** Week 4 decided that the roles allowed on transitions leaving the initial state are the roles that **start** requests (`creator_roles()`). The same transitions are the creator's to perform. No transition name such as "submit" is hard-coded, so a new workflow needs no code change (NFR6).
 
 ### 2d. Worked examples (leave approval, demo users)
 
@@ -238,14 +238,14 @@ alice and bob are Engineering, carol and dave are Sales, frank is Finance. bob a
 
 ## Step 3: the engine (`perform_transition`)
 
-**File:** `workflows/services.py`. New parts only; the row lock and candidate query are Day 3's.
+**File:** `workflows/services.py`. New parts only; the row lock and candidate query are Week 4's.
 
 ```python
 @transaction.atomic
 def perform_transition(request, transition_name, user, comment=""):
     request = Request.objects.select_for_update().get(pk=request.pk)
     state = request.current_state
-    candidates = [...]                                  # Day 3
+    candidates = [...]                                  # Week 4
     if not candidates:
         raise InvalidTransition(...)                    # 400
 
@@ -260,7 +260,7 @@ def perform_transition(request, transition_name, user, comment=""):
         reason = next(iter(refusals.values()))
         raise NotPermittedOnRequest(f"You cannot '{transition_name}' this request: {reason}.")  # 403
 
-    ...                                                 # conditions (Day 8), ambiguity (Day 3)
+    ...                                                 # conditions (Week 9), ambiguity (Week 4)
 
     transition = permitted[0]
     request.current_state = transition.to_state
@@ -276,11 +276,11 @@ def perform_transition(request, transition_name, user, comment=""):
 
 **`acting`** maps each candidate transition to the user's acting roles for it (Step 2c). `& user_roles` is set intersection.
 
-**One transaction.** `@transaction.atomic` wraps the state change and the history row. If writing history fails, the state change is rolled back too. `test_state_change_and_history_are_one_transaction` proves it by making `RequestHistory.save` raise "disk full": the request stays in DRAFT and no row exists. Day 5 adds the audit entry inside the same transaction (NFR4).
+**One transaction.** `@transaction.atomic` wraps the state change and the history row. If writing history fails, the state change is rolled back too. `test_state_change_and_history_are_one_transaction` proves it by making `RequestHistory.save` raise "disk full": the request stays in DRAFT and no row exists. Week 6 adds the audit entry inside the same transaction (NFR4).
 
 **Why the engine checks what the API already hid.** dave never reaches this code through the API (404 first). But the admin site, a management command or a shell session can call `perform_transition()` directly. `test_engine_blocks_cross_team_approval_without_http` shows the engine refuses dave on its own.
 
-**Why the creator's team is read here, inside the lock.** `request.created_by.team_id` costs one small query. It is **not** joined into the locked query with `select_related`: Day 3's BUG-04 showed what a join inside `select_for_update()` does on PostgreSQL. It would also lock the creator's user row for the whole transition.
+**Why the creator's team is read here, inside the lock.** `request.created_by.team_id` costs one small query. It is **not** joined into the locked query with `select_related`: Week 4's BUG-04 showed what a join inside `select_for_update()` does on PostgreSQL. It would also lock the creator's user row for the whole transition.
 
 ---
 
@@ -311,7 +311,7 @@ return sorted({
 })
 ```
 
-Day 3's version only checked roles, so bob would have been offered `approve` on bob's own request and `submit` on alice's draft, then refused on clicking. The server-side action list must never offer what the engine refuses (report 5.4). It still costs no extra queries: `created_by` and `current_state` are already joined, and the list endpoint stays at **4 queries** for any number of requests (Day 3's test still passes unchanged).
+Week 4's version only checked roles, so bob would have been offered `approve` on bob's own request and `submit` on alice's draft, then refused on clicking. The server-side action list must never offer what the engine refuses (report 5.4). It still costs no extra queries: `created_by` and `current_state` are already joined, and the list endpoint stays at **4 queries** for any number of requests (Week 4's test still passes unchanged).
 
 ### `GET /api/requests/{id}/history/` (new)
 
@@ -363,7 +363,7 @@ The last line says "changing and deleting are refused the same way as adding": a
 
 ### Starting point
 
-The Day 3 suite, rebuilt in a fresh Python 3.12 venv before any change:
+The Week 4 suite, rebuilt in a fresh Python 3.12 venv before any change:
 
 ```
 142 passed, 1 skipped, 2 xfailed in 3.24s
@@ -372,8 +372,8 @@ The Day 3 suite, rebuilt in a fresh Python 3.12 venv before any change:
 ### First run after building: the two xfail tests "fail"
 
 ```
-[XPASS(strict)] Day 4: managers act on their own team only (FR6, TC07)
-[XPASS(strict)] Day 4: nobody approves their own request (Day 1 LATENT-02)
+[XPASS(strict)] Week 5: managers act on their own team only (FR6, TC07)
+[XPASS(strict)] Week 5: nobody approves their own request (Week 2 LATENT-02)
 2 failed, 142 passed, 1 skipped in 3.18s
 ```
 
@@ -395,7 +395,7 @@ FAILED tests/test_transitions.py::test_two_managers_approving_at_once_only_one_w
 1 failed, 181 passed, 1 warning in 6.85s
 ```
 
-The Day 3 race test made bob and **dave** approve at once. After today, dave is refused for being on the wrong team, so the test no longer tests the lock at all. SQLite skips this test, so it said nothing. Fixed by racing bob against erin, a second Engineering manager, and checking that history holds exactly one approval (BUG-02).
+The Week 4 race test made bob and **dave** approve at once. After this week, dave is refused for being on the wrong team, so the test no longer tests the lock at all. SQLite skips this test, so it said nothing. Fixed by racing bob against erin, a second Engineering manager, and checking that history holds exactly one approval (BUG-02).
 
 ```
 5 runs:            1 passed, 19 deselected   (x5)
@@ -440,14 +440,14 @@ full suite:        182 passed in 6.26s
 | 3 | `{id, username}` built by hand in two serializers (REVIEW-03) | `UserSummarySerializer` |
 | 4 | `required=False` next to a default; admin `extra = 0` and `can_delete = False` did nothing (REVIEW-04) | Removed, after a probe proved Django already does it |
 | 5 | `may_act` said "yes" for an empty role set on your own draft (REVIEW-05) | Empty roles refused first; the serializer's own guard dropped |
-| 6 | Serializer loop with a temporary set | One set comprehension, as on Day 3 |
+| 6 | Serializer loop with a temporary set | One set comprehension, as in Week 4 |
 | 7 | View spread the engine call over 6 lines | 2 lines |
 | 8 | A test's parametrization used an `if` on its own parameters, plus one redundant case | Clear `submitted` flag; redundant case removed |
 | 9 | Admin test checked row 0 only (TEST-WEAK-01) | Checks every row input |
 
 ### How much was simplified
 
-Counted as non-blank lines added to application code since Day 3 (`accounts/serializers.py` and the six `workflows/*.py` files; migrations, tests and docs not counted):
+Counted as non-blank lines added to application code since Week 4 (`accounts/serializers.py` and the six `workflows/*.py` files; migrations, tests and docs not counted):
 
 | File | Before review | After review |
 |---|---|---|
@@ -461,7 +461,7 @@ Counted as non-blank lines added to application code since Day 3 (`accounts/seri
 | **Total added** | **174** | **168 (−3%)** |
 | **Net (added − removed)** | **137** | **131 (−4%)** |
 
-**Harsh read of that number:** −3% is small next to Day 3's −15%, and I am not going to dress it up. The first version was already close to final, and two changes added lines on purpose: `refusal()` grew by the empty-role guard (a security fix) and `accounts/serializers.py` gained the shared serializer. The review's value today was **removing duplicated rules**, which is what causes bugs later, not removing lines.
+**Harsh read of that number:** −3% is small next to Week 4's −15%, and I am not going to dress it up. The first version was already close to final, and two changes added lines on purpose: `refusal()` grew by the empty-role guard (a security fix) and `accounts/serializers.py` gained the shared serializer. The review's value this week was **removing duplicated rules**, which is what causes bugs later, not removing lines.
 
 ### What was deliberately NOT shortened
 
@@ -478,7 +478,7 @@ Counted as non-blank lines added to application code since Day 3 (`accounts/seri
 | SQLite | **181 passed, 1 skipped** in 4.01s |
 | PostgreSQL 16.15 | **182 passed** in 6.09s |
 
-181 + 1 skipped is 182 tests: one redundant case was removed during the review and one test was added after the mutation check (Step 8). `ruff check --select F,E,W,B,UP,DJ,SIM,I --line-length 110` is clean on every file changed today. `makemigrations --check`: `No changes detected`.
+181 + 1 skipped is 182 tests: one redundant case was removed during the review and one test was added after the mutation check (Step 8). `ruff check --select F,E,W,B,UP,DJ,SIM,I --line-length 110` is clean on every file changed this week. `makemigrations --check`: `No changes detected`.
 
 ---
 
@@ -508,7 +508,7 @@ M13 is TEST-GAP-01 in the bug log: the guard mattered, and no test knew.
 
 ## Step 9: live run and clean-room rebuild
 
-A real dev server on a fresh SQLite file, with `migrate` and `seed_demo`, driven over HTTP by all 4 smoke scripts. Day 4's script:
+A real dev server on a fresh SQLite file, with `migrate` and `seed_demo`, driven over HTTP by all 4 smoke scripts. Week 5's script:
 
 ```
 [PASS] bob submits alice's draft -> 403 not_permitted_on_request  (HTTP 403: You cannot 'submit' this request: a draft is moved on by its creator only.)
@@ -530,20 +530,20 @@ A real dev server on a fresh SQLite file, with `migrate` and `seed_demo`, driven
 All checks passed.
 ```
 
-Day 3's script still passes 10 of 10, and its two old gap lines now print the closed result:
+Week 4's script still passes 10 of 10, and its two old gap lines now print the closed result:
 
 ```
-[GAP ] dave (Sales manager) approves alice's Engineering request -> HTTP 404 (Day 4 makes this 404)
-[GAP ] bob approves his own request -> HTTP 403 (Day 4 makes this 403)
+[GAP ] dave (Sales manager) approves alice's Engineering request -> HTTP 404 (Week 5 makes this 404)
+[GAP ] bob approves his own request -> HTTP 403 (Week 5 makes this 403)
 ```
 
-Days 1 and 2: 8 of 8 and 6 of 6. Server log: no 500s.
+Weeks 2 and 3: 8 of 8 and 6 of 6. Server log: no 500s.
 
 **Clean-room:** the final folder copied into an empty directory, a fresh venv from `requirements.txt` only, then `migrate`, `makemigrations --check`, `check` and the suite: `181 passed, 1 skipped`.
 
 ---
 
-## How to verify Day 4 yourself
+## How to verify Week 5 yourself
 
 PowerShell, from the `FlowGuard` folder, with the venv active:
 
@@ -557,10 +557,10 @@ python manage.py runserver
 Second window:
 
 ```powershell
-python scripts\smoke_day4.py  # expect: All checks passed (plus 1 GAP line)
+python scripts\smoke_week5.py  # expect: All checks passed (plus 1 GAP line)
 ```
 
-The script makes 5 logins. With the Day 3 script right before it, that is 10 in a minute, the limit. Wait a minute between runs, or set `LOGIN_THROTTLE_RATE=100/min` in `.env` for local testing.
+The script makes 5 logins. With the Week 4 script right before it, that is 10 in a minute, the limit. Wait a minute between runs, or set `LOGIN_THROTTLE_RATE=100/min` in `.env` for local testing.
 
 By hand (cross-team approval blocked):
 
@@ -590,26 +590,26 @@ In the admin site, open **Requests**, then any request: the **Request history** 
 2. What would a manager with no team see if the line `and user.team_id is not None` were removed, and why?
 3. bob holds EMPLOYEE, the role `submit` allows, and can see alice's draft. Which line stops bob from submitting it?
 4. Why is a draft defined as "in the workflow's initial state" rather than "the transition is named submit"?
-5. Why did the race test pass on SQLite and fail on PostgreSQL today, and what would have happened if nobody had run PostgreSQL?
+5. Why did the race test pass on SQLite and fail on PostgreSQL this week, and what would have happened if nobody had run PostgreSQL?
 6. Why is `RequestHistory` ordered by `id` and not by `timestamp`?
 
 ---
 
 ## Where this design will fail (tech-lead review)
 
-1. **A team's only manager can never get their own request approved.** bob is Engineering's only manager. The no-self-review rule (correctly) stops bob, the team rule (correctly) stops dave, and FINANCE is not on leave approval. bob's leave sits in PENDING forever, and the system gives no warning. This is not a coding bug: the report's flat team model has no "manager's manager". Every real organisation has this case, and the Day 11 demo will hit it the moment someone demonstrates a manager's leave. **This needs your decision** (see the end of this document).
-2. **Teamless requests are orphans.** Delete a team and its users get `team = NULL` (Day 1 design). Their pending requests are now reachable by no manager. Failing closed is right for security and wrong for operations: nobody is told.
-3. **Scope follows the current team, and history does not say through which role or team someone acted.** Move alice from Engineering to Sales and alice's pending request moves to dave. If bob approved something last week and has since moved teams, the history row says "bob approved" and nothing proves bob was Engineering's manager then. Day 5's audit payload should record the actor's team and acting roles at that moment.
+1. **A team's only manager can never get their own request approved.** bob is Engineering's only manager. The no-self-review rule (correctly) stops bob, the team rule (correctly) stops dave, and FINANCE is not on leave approval. bob's leave sits in PENDING forever, and the system gives no warning. This is not a coding bug: the report's flat team model has no "manager's manager". Every real organisation has this case, and the Week 12 demo will hit it the moment someone demonstrates a manager's leave. **This needs your decision** (see the end of this document).
+2. **Teamless requests are orphans.** Delete a team and its users get `team = NULL` (Week 2 design). Their pending requests are now reachable by no manager. Failing closed is right for security and wrong for operations: nobody is told.
+3. **Scope follows the current team, and history does not say through which role or team someone acted.** Move alice from Engineering to Sales and alice's pending request moves to dave. If bob approved something last week and has since moved teams, the history row says "bob approved" and nothing proves bob was Engineering's manager then. Week 6's audit payload should record the actor's team and acting roles at that moment.
 4. **`ROLE_SCOPE` is code.** NFR6 says a new **workflow** needs no code change, and that holds. A new **role** (say HR approving leave) fails closed until a developer adds one line. That is safe, but it is a code change. The fix is a `scope` field on `Role`: one migration, and it contradicts the strict reading of the report's `Role` table.
 5. **After submitting, the creator can do nothing.** "Withdraw my request" cannot be expressed, because the creator is locked out once the request leaves the initial state. The report's workflows do not need it; real users will ask for it on day one.
 6. **FINANCE and ADMIN see every request; managers see their team's drafts.** That is the report's access column, but leave requests carry free-form `data`, which in practice means medical reasons. Least privilege would let finance see only requests that reach a finance step, and nobody see a draft but its creator. This is a privacy decision, not a technical one.
-7. **History is editable.** It looks authoritative in the API, and anyone with database access can rewrite it undetected until Day 5. Do not present `/history/` as proof of anything before the audit chain exists.
-8. **History is unpaginated.** Fine for a leave request with 2 rows; it becomes a problem only for long-lived requests. Day 9 adds pagination.
-9. **The race test is still PostgreSQL-only, and today it broke without SQLite noticing.** Day 3 warned about exactly this. Until Day 9, every claim that "the lock works" rests on someone remembering to run PostgreSQL by hand.
+7. **History is editable.** It looks authoritative in the API, and anyone with database access can rewrite it undetected until Week 6. Do not present `/history/` as proof of anything before the audit chain exists.
+8. **History is unpaginated.** Fine for a leave request with 2 rows; it becomes a problem only for long-lived requests. Week 10 adds pagination.
+9. **The race test is still PostgreSQL-only, and this week it broke without SQLite noticing.** Week 4 warned about exactly this. Until Week 10, every claim that "the lock works" rests on someone remembering to run PostgreSQL by hand.
 
 ### Harsh truth
 
-Day 4 meets its "done when" exactly: cross-team approval is blocked, in the API and in the engine, and the tests prove it. But the requirement it implements (FR6, "a manager acts only on their own team") is incomplete as written. Combined with the self-approval rule that any serious reviewer will demand, it produces a system in which **managers cannot take leave**. The report never says who approves a manager's request. That gap was in the requirements from the start; Day 4 is simply the first day the code is strict enough to expose it.
+Week 5 meets its "done when" exactly: cross-team approval is blocked, in the API and in the engine, and the tests prove it. But the requirement it implements (FR6, "a manager acts only on their own team") is incomplete as written. Combined with the self-approval rule that any serious reviewer will demand, it produces a system in which **managers cannot take leave**. The report never says who approves a manager's request. That gap was in the requirements from the start; Week 5 is simply the first week the code is strict enough to expose it.
 
 ### Decision needed from you
 
@@ -623,14 +623,14 @@ How should a manager's own request get approved?
 
 **My recommendation: B, plus documenting A's limitation in the report.** It keeps the report's model, makes the demo honest, and leaves C as future work.
 
-**Decided after Day 4:** a variant of C. Each team has exactly one manager, so a manager's own request is escalated to ADMIN, the role above them; B is dropped. It is built on Day 5 (see `PROJECT_STATE.md`).
+**Decided after Week 5:** a variant of C. Each team has exactly one manager, so a manager's own request is escalated to ADMIN, the role above them; B is dropped. It is built in Week 6 (see `PROJECT_STATE.md`).
 
 ---
 
-## What Day 5 builds on
+## What Week 6 builds on
 
-- `perform_transition()` already writes the state change and the history row in one transaction. Day 5 adds `audit.services.write_entry()` inside the same transaction (NFR4).
+- `perform_transition()` already writes the state change and the history row in one transaction. Week 6 adds `audit.services.write_entry()` inside the same transaction (NFR4).
 - The audit payload should include what history cannot prove later: the actor's team and acting roles at that moment (point 3 above).
 - `RequestHistory` stays business history; the audit log becomes the evidence.
 
-Day 5 starts only when you say **continue for day 5**.
+Week 6 starts only when you say **continue for week 6**.

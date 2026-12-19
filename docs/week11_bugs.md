@@ -1,21 +1,21 @@
-# FlowGuard Day 10 bug and error log
+# FlowGuard Week 11 bug and error log
 
-Every error, warning and problem met while building, testing and reviewing Day 10 (Docker Compose and README), with its cause and fix. Outputs are the real ones from 14 Dec 2026, copied from the terminal.
+Every error, warning and problem met while building, testing and reviewing Week 11 (Docker Compose and README), with its cause and fix. Outputs are the real ones from 14 Dec 2026, copied from the terminal.
 
 ## Summary
 
 | Kind | Count | Open |
 |---|---|---|
-| Bugs and mistakes in today's work | 5 (BUG-01 to 05): 3 while building, 2 in the review | 0 |
+| Bugs and mistakes in this week's work | 5 (BUG-01 to 05): 3 while building, 2 in the review | 0 |
 | Warnings | 3 (WARN-01 to 03) | 0 |
 | Failure modes reproduced on purpose (to check the error a user would see) | 7 (FAIL-01 to 07) | 0: each gives a clear message; README lists them |
 | Environment (the sandbox, not the project) | 4 (ENV-01 to 04) | 0 |
-| Findings about the application, not fixed today | 4 (FIND-01 to 04) | 4, decisions for you |
+| Findings about the application, not fixed this week | 4 (FIND-01 to 04) | 4, decisions for you |
 | Latent issues | 9 | 9 |
 
 ---
 
-## A. Bugs and mistakes in today's work
+## A. Bugs and mistakes in this week's work
 
 ### BUG-01: gunicorn tried to create a control socket in a home folder that does not exist
 
@@ -48,7 +48,7 @@ E               ValueError: Missing staticfiles manifest entry for 'admin/css/ba
 
 **My own mistake inside this one.** The first comment I wrote in `settings.py` gave a different reason: that the manifest storage "stops on any missing file a third-party CSS or JS file refers to". That is a real failure mode of the manifest storage in general, but I then tested it with these packages and `collectstatic` succeeded. The comment now states the reason that was actually measured.
 
-### BUG-03: two Day 10 mutants had the same ids as two Day 2 mutants
+### BUG-03: two Week 11 mutants had the same ids as two Week 3 mutants
 
 **Found while building**, the first time the new mutants ran:
 
@@ -59,13 +59,13 @@ CAUGHT   D4   duplicate transitions allowed                           1 failed, 
 15 of 15 mutants caught.
 ```
 
-I asked for 12 mutants and got 15. **Cause:** I named the Day 10 mutants D1 to D12 ("Docker"), but D1 to D4 already existed for the workflow definition rules (Day 2). Asking for `D3` ran both mutants called D3. Running the whole list would have hidden the clash, and `python scripts/mutation_check.py D3` would have been ambiguous forever.
+I asked for 12 mutants and got 15. **Cause:** I named the Week 11 mutants D1 to D12 ("Docker"), but D1 to D4 already existed for the workflow definition rules (Week 3). Asking for `D3` ran both mutants called D3. Running the whole list would have hidden the clash, and `python scripts/mutation_check.py D3` would have been ambiguous forever.
 
-**Fix.** The Day 10 mutants are K1 to K12 ("container"), and `main()` now refuses duplicate ids before running anything:
+**Fix.** The Week 11 mutants are K1 to K12 ("container"), and `main()` now refuses duplicate ids before running anything:
 
 ```python
 ids = [m[0] for m in every]
-if duplicates := {i for i in ids if ids.count(i) > 1}:  # an id must name one mutant (day10_bugs)
+if duplicates := {i for i in ids if ids.count(i) > 1}:  # an id must name one mutant (week11_bugs)
     print(f"Duplicate mutant id(s): {', '.join(sorted(duplicates))}")
     return 2
 ```
@@ -116,14 +116,14 @@ tests/test_permissions.py: 71 warnings
 
 Inside a single-purpose image there is no system Python for pip to conflict with, and the server itself does not run as root (`USER flowguard`). `PIP_ROOT_USER_ACTION=ignore` in the Dockerfile silences it, so a real warning in the build log stands out.
 
-### WARN-03: ruff findings in today's files
+### WARN-03: ruff findings in this week's files
 
 ```
 tests/test_deployment.py:28:12: PLW1510 `subprocess.run` without explicit `check` argument
 tests/test_deployment.py:108:52: FURB167 [*] Use of regular expression alias `re.M`
 ```
 
-Both fixed: `check=False` says on purpose that the tests read the return code themselves, and `re.MULTILINE` replaces `re.M`. `ruff check` on `config/` and `tests/test_deployment.py`: `All checks passed!`. The two older findings in `scripts/mutation_check.py` (ISC004 on the Day 9 mutant O1, PLW1510 in `run()`) were there before today and are left alone.
+Both fixed: `check=False` says on purpose that the tests read the return code themselves, and `re.MULTILINE` replaces `re.M`. `ruff check` on `config/` and `tests/test_deployment.py`: `All checks passed!`. The two older findings in `scripts/mutation_check.py` (ISC004 on the Week 10 mutant O1, PLW1510 in `run()`) were there before this week and are left alone.
 
 ---
 
@@ -184,12 +184,12 @@ web-1  | Traceback (most recent call last):
 web-1  | psycopg.OperationalError: failed to resolve host 'db': [Errno -2] Name or service not known
 ```
 
-The client gets a plain 500 page (no traceback, DEBUG is off), and the traceback is in the log. That second part is new today: before the `LOGGING` setting, Django printed errors only with DEBUG on, so this 500 would have left no trace at all. After `docker compose start db`: `login after db back: 200`, with no restart of the web container: Django opens a new connection for the next request (and `CONN_HEALTH_CHECKS` throws away a pooled connection that died).
+The client gets a plain 500 page (no traceback, DEBUG is off), and the traceback is in the log. That second part is new this week: before the `LOGGING` setting, Django printed errors only with DEBUG on, so this 500 would have left no trace at all. After `docker compose start db`: `login after db back: 200`, with no restart of the web container: Django opens a new connection for the next request (and `CONN_HEALTH_CHECKS` throws away a pooled connection that died).
 
 ### FAIL-06: the smoke scripts hit the login limit
 
 ```
-=== smoke day 4
+=== smoke week 5
 Login as bob failed (HTTP 429). Run seed_demo, or wait a minute (throttle).
 ```
 
@@ -238,7 +238,7 @@ The sandbox has no IPv6. PostgreSQL listens on IPv4 and carries on.
 
 ---
 
-## E. Findings about the application (not fixed today; decisions for you)
+## E. Findings about the application (not fixed this week; decisions for you)
 
 ### FIND-01: every container start creates the demo users, including a superuser
 
@@ -246,13 +246,13 @@ Report section 7 says the web container runs `seed_demo` at start-up, so it does
 
 ### FIND-02: the tamper demonstration cannot run against the Docker stack
 
-`scripts/tamper_demo.py` (Day 6) edits audit rows directly with SQL and refuses to run unless DEBUG is on. In Docker, DEBUG is always off and the database is not published, so the script cannot reach it. Day 11's demonstration needs a way: for example a Compose override file, used only for the demo, that publishes the database on `127.0.0.1`, or running the tampering SQL through `docker compose exec db psql`. **Decision for Day 11.**
+`scripts/tamper_demo.py` (Week 7) edits audit rows directly with SQL and refuses to run unless DEBUG is on. In Docker, DEBUG is always off and the database is not published, so the script cannot reach it. Week 12's demonstration needs a way: for example a Compose override file, used only for the demo, that publishes the database on `127.0.0.1`, or running the tampering SQL through `docker compose exec db psql`. **Decision for Week 12.**
 
 ### FIND-03: FlowGuard's database user can still rewrite the audit table
 
 The app user is no longer a superuser (it cannot run `COPY ... TO PROGRAM`, checked: `ERROR: permission denied to COPY to or from an external program`), but it owns every table it created, including the audit trail, so it can `UPDATE` and `DELETE` audit rows in SQL. Closing that needs two database users: one that owns the tables and runs `migrate`, and one the server uses, with only `INSERT` and `SELECT` on the audit table. **Decision:** worth doing only together with the external anchor (FIND-04); alone it moves the attacker from "has the app's password" to "has the migration password".
 
-### FIND-04: external anchor for the last hash (carried since Day 6)
+### FIND-04: external anchor for the last hash (carried since Week 7)
 
 Unchanged. The README now states the limit plainly in "Before putting it on a real server". Report 2.3 lists anchoring as out of scope.
 
@@ -263,7 +263,7 @@ Unchanged. The README now states the limit plainly in "Before putting it on a re
 1. **One server process.** The login limit lives in process memory. A second gunicorn process, or a second container, would count separately (and `migrate` at start-up would race). Scaling out needs a shared cache (database or Redis) and a separate migration step.
 2. **Image tags move.** `python:3.12-slim` and `postgres:16-alpine` get new patch releases; a rebuild next month is not byte-identical. Pinning digests fixes that at the cost of manual security updates.
 3. **No health check on the web container.** `docker compose ps` says "Up" for a running gunicorn even if every request fails. A check needs an address that is in `DJANGO_ALLOWED_HOSTS`, which `.env` can change.
-4. **`.dockerignore` is an allow-list.** A new folder the server needs (Day 11's demo client) must be added, or the image will not have it. A missing Python app fails loudly at start; a missing HTML file is a quiet 404.
+4. **`.dockerignore` is an allow-list.** A new folder the server needs (Week 12's demo client) must be added, or the image will not have it. A missing Python app fails loudly at start; a missing HTML file is a quiet 404.
 5. **`DJANGO_HTTPS=True` trusts `X-Forwarded-Proto`.** If the container is reachable without going through the proxy, a client can claim HTTPS. Safe only behind a proxy that sets the header.
 6. **HSTS starts at one hour.** Deliberately short (a mistake cannot be undone in browsers for as long as it lasts); raise it once HTTPS is proven.
 7. **Text sorting differs between databases.** In the Docker database, `ORDER BY` on names sorts by byte: `Alice Bob alice bob zoe émile`. A PostgreSQL on Windows usually sorts with the Windows locale, where `alice` and `Alice` sit together. Team, role and workflow lists are ordered by name, so the same data can be listed in a different order locally and in Docker. No test depends on it.

@@ -1,6 +1,6 @@
 """
-Audit entries for users, teams and roles (Day 6; FR8: "every creation of a key
-record"). Closes Day 5 LATENT-01: granting a role, moving someone to another
+Audit entries for users, teams and roles (Week 7; FR8: "every creation of a key
+record"). Closes Week 6 LATENT-01: granting a role, moving someone to another
 team or creating a user now writes a chained entry, whichever way it happens:
 the admin site, seed_demo, createsuperuser or the shell.
 

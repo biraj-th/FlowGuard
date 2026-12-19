@@ -1,4 +1,4 @@
-# FlowGuard Day 2 walkthrough: Workflow, State, Transition, Request
+# FlowGuard Week 3 walkthrough: Workflow, State, Transition, Request
 
 **Done when (from the plan):** the admin can define a leave-approval workflow.
 
@@ -7,13 +7,13 @@
 1. **Admin site:** a test fills in the real Django admin forms as a person would (states first, then transitions) and ends with a usable leave-approval workflow that a request can start in.
 2. **API:** the admin logs in with JWT and sends one `POST /api/workflows/` with the whole definition. It returns 201. An employee gets 403, and a broken definition gets 400 with every problem listed.
 
-The suite has 86 tests, all passing (26 from Day 1, 60 new). Ten deliberate code breakages (mutations) were each caught by a test. The live smoke script passed 7 of 7 checks. As a clean-room check, the delivered folder was rebuilt in an empty directory with a fresh venv: no missing migrations, 86 passed, and both the Day 1 and Day 2 smoke scripts passed. All outputs below were captured during the real build on 13 Dec 2026.
+The suite has 86 tests, all passing (26 from Week 2, 60 new). Ten deliberate code breakages (mutations) were each caught by a test. The live smoke script passed 7 of 7 checks. As a clean-room check, the delivered folder was rebuilt in an empty directory with a fresh venv: no missing migrations, 86 passed, and both the Week 2 and Week 3 smoke scripts passed. All outputs below were captured during the real build on 13 Dec 2026.
 
 ---
 
 ## Contents
 
-1. [What Day 2 adds, in one picture](#1-what-day-2-adds-in-one-picture)
+1. [What Week 3 adds, in one picture](#1-what-week-3-adds-in-one-picture)
 2. [Decisions and deviations from the SDLC report](#2-decisions-and-deviations-from-the-sdlc-report)
 3. [Files added and changed](#3-files-added-and-changed)
 4. [Step 1: create the workflows app](#step-1-create-the-workflows-app)
@@ -27,14 +27,14 @@ The suite has 86 tests, all passing (26 from Day 1, 60 new). Ten deliberate code
 12. [Step 9: automated tests](#step-9-automated-tests)
 13. [Step 10: mutation checks](#step-10-mutation-checks)
 14. [Step 11: live run](#step-11-live-run)
-15. [How to verify Day 2 yourself](#how-to-verify-day-2-yourself)
+15. [How to verify Week 3 yourself](#how-to-verify-week-3-yourself)
 16. [Where this design will fail (tech-lead review)](#where-this-design-will-fail-tech-lead-review)
-17. [Day 1 review items: status](#day-1-review-items-status)
-18. [What Day 3 builds on](#what-day-3-builds-on)
+17. [Week 2 review items: status](#week-2-review-items-status)
+18. [What Week 4 builds on](#what-week-4-builds-on)
 
 ---
 
-## 1. What Day 2 adds, in one picture
+## 1. What Week 3 adds, in one picture
 
 A workflow is a **finite state machine stored as rows**, not code:
 
@@ -55,7 +55,7 @@ DRAFT --submit [EMPLOYEE]--> PENDING --approve [MANAGER]--> APPROVED (final)
                                 +----reject [MANAGER]-----> REJECTED (final)
 ```
 
-Day 2 only **stores and validates** workflows and lets a request **start** in the initial state. Moving a request between states (`perform_transition`) is Day 3.
+Week 3 only **stores and validates** workflows and lets a request **start** in the initial state. Moving a request between states (`perform_transition`) is Week 4.
 
 ---
 
@@ -66,11 +66,11 @@ Day 2 only **stores and validates** workflows and lets a request **start** in th
 | 1 | Workflows are created **whole and atomically**: one POST holds the states and the transitions, which refer to each other by name. | A workflow is only meaningful as a complete graph. Creating states and transitions in separate calls would leave half-built, unusable workflows in the database between calls. |
 | 2 | **Graph validation** before anything is saved: exactly one initial state, at least one final state, every state reachable, no dead ends, no exits from final states, every transition has a known role. | The report says workflows are data. Data typed by a person will be wrong sometimes. Better to refuse it at the door than to let a request get stuck in a state with no way out. |
 | 3 | **No PUT/PATCH/DELETE** on `/api/workflows/` (405). | The report's API table lists only GET and POST. Also, editing the rules of a workflow with requests in flight is unsafe without versioning (review item 1). |
-| 4 | The API decides "admin" by the **ADMIN role**, never by `is_staff`. | This settles Day 1 review item 3. It is tested: a user with `is_staff` and no ADMIN role gets 403. |
+| 4 | The API decides "admin" by the **ADMIN role**, never by `is_staff`. | This settles Week 2 review item 3. It is tested: a user with `is_staff` and no ADMIN role gets 403. |
 | 5 | **Requests are read-only in the admin site** (no add, no delete, no editable fields). | An editable `current_state` in the admin would be a back door around every permission rule (the report's own argument against `PATCH {"status": ...}`). |
-| 6 | **Request API endpoints are not built today.** `create_request()` exists as a service and is tested, but `/api/requests/` comes on Day 3. | Day 2's goal is defining workflows. Day 3 ("submit and approve work") is where requests are created and moved over HTTP. |
+| 6 | **Request API endpoints are not built this week.** `create_request()` exists as a service and is tested, but `/api/requests/` comes in Week 4. | Week 3's goal is defining workflows. Week 4 ("submit and approve work") is where requests are created and moved over HTTP. |
 | 7 | **Naming rules**: state names `UPPER_SNAKE_CASE` (`PENDING_MANAGER`), transition names `lower_snake_case` (`approve`). | They show up in API payloads and audit entries. One spelling per concept avoids `Approve` vs `approve` bugs. |
-| 8 | **Ambiguity rule**: if two transitions share a name and a source state (Day 8's two "approve" actions), every one of them must have a condition. | Otherwise the engine has to guess which one applies. See review item 4 for a flaw in this rule. |
+| 8 | **Ambiguity rule**: if two transitions share a name and a source state (Week 9's two "approve" actions), every one of them must have a condition. | Otherwise the engine has to guess which one applies. See review item 4 for a flaw in this rule. |
 | 9 | `seed_demo` stays in `accounts/` (as the report says), even though it now imports from `workflows`. | Follows the report's module layout. The cost is a dependency from `accounts` back to `workflows`; moving the command to its own `core` app would be cleaner. |
 
 ---
@@ -91,12 +91,12 @@ workflows/
 ├── admin.py           Workflow admin with State + Transition inlines; read-only Request admin
 └── migrations/0001_initial.py
 accounts/permissions.py   IsAdminRoleOrReadOnly
-scripts/smoke_day2.py     live-server checks, standard library only
+scripts/smoke_week3.py     live-server checks, standard library only
 tests/test_workflow_definition.py   25 tests (validator, conditions; no DB)
 tests/test_workflow_models.py       16 tests (constraints, services)
 tests/test_workflow_api.py          13 tests (HTTP)
 tests/test_workflow_admin.py         6 tests (the real admin forms)
-docs/DAY2_WALKTHROUGH.md, docs/DAY2_BUGS.md
+docs/week03_walkthrough.md, docs/week03_bugs.md
 ```
 
 **Changed**
@@ -141,7 +141,7 @@ The partial unique index is the interesting one. The SQL Django generated:
 CREATE UNIQUE INDEX "one_initial_state_per_workflow" ON "workflows_state" ("workflow_id") WHERE "is_initial";
 ```
 
-It means "among rows where `is_initial` is true, `workflow_id` must be unique". Rows where `is_initial` is false are not in the index, so a workflow can have any number of non-initial states. SQLite and PostgreSQL both support this, so it survives the Day 9 move.
+It means "among rows where `is_initial` is true, `workflow_id` must be unique". Rows where `is_initial` is false are not in the index, so a workflow can have any number of non-initial states. SQLite and PostgreSQL both support this, so it survives the Week 10 move.
 
 Django 5.2 note: `CheckConstraint` takes `condition=`. The older `check=` keyword was deprecated in Django 5.1.
 
@@ -153,11 +153,11 @@ The database cannot express some rules, so they live in Python (`clean()`, the a
 - a request's `current_state` belongs to the request's workflow;
 - whole-graph rules (reachability, dead ends and so on).
 
-**A raw ORM call skips all of these.** That is why `workflow_problems()` also checks the foreign keys directly, and why Day 3's engine must not trust `Transition.workflow` blindly (review item 2).
+**A raw ORM call skips all of these.** That is why `workflow_problems()` also checks the foreign keys directly, and why Week 4's engine must not trust `Transition.workflow` blindly (review item 2).
 
 ### Request fields
 
-`workflow`, `current_state`, `created_by` (all `PROTECT`), `title`, `data` (JSON, default `{}`), `amount` (decimal, nullable, cannot be negative), `created_at`, `updated_at`, and an index on `(workflow, current_state)` for Day 9's "list by status" filter.
+`workflow`, `current_state`, `created_by` (all `PROTECT`), `title`, `data` (JSON, default `{}`), `amount` (decimal, nullable, cannot be negative), `created_at`, `updated_at`, and an index on `(workflow, current_state)` for Week 10's "list by status" filter.
 
 ---
 
@@ -173,7 +173,7 @@ The database cannot express some rules, so they live in Python (`clean()`, the a
 - `op` is one of `== != > >= < <=`.
 - `value` is a number or a string. A string only works with `==` or `!=`. `true`/`false` are rejected, because in Python `True` is an `int`, and `amount > True` would silently mean `amount > 1`.
 
-It is attached to `Transition.condition` as a field validator, and used by the definition validator. **Evaluation** (does this request match?) is Day 8. The module imports no models on purpose, to avoid a circular import between `models.py` and `services.py`.
+It is attached to `Transition.condition` as a field validator, and used by the definition validator. **Evaluation** (does this request match?) is Week 9. The module imports no models on purpose, to avoid a circular import between `models.py` and `services.py`.
 
 ---
 
@@ -210,7 +210,7 @@ These turn stored rows back into a definition and validate it, and also check fo
 
 ### `create_request(*, workflow, created_by, title, data=None, amount=None)`
 
-FR4: the request starts in the workflow's **initial state**. It refuses inactive workflows and workflows with problems, and runs `full_clean()` before saving (that is how a negative amount is caught). **Who** may create requests is a Day 3 API decision.
+FR4: the request starts in the workflow's **initial state**. It refuses inactive workflows and workflows with problems, and runs `full_clean()` before saving (that is how a negative amount is caught). **Who** may create requests is a Week 4 API decision.
 
 ---
 
@@ -228,7 +228,7 @@ This exact sequence is automated in `tests/test_workflow_admin.py::test_admin_de
 
 - **Two initial states is a form error, not a crash.** The database index would catch it, but only as an `IntegrityError` when the second row is saved, which the admin shows as a 500 page. `StateInlineFormSet.clean()` counts initial states across the whole table first. When this check was removed on purpose (mutation M2), the test got exactly that crash: `django.db.utils.IntegrityError: UNIQUE constraint failed: workflows_state.workflow_id`.
 - **Drop-downs limited per request, safely.** `TransitionInline.get_formset()` narrows the state choices on the form class that Django builds fresh for each request. The tempting alternative, saving `obj` on `self`, is a real concurrency bug: one `ModelAdmin` object is shared by every request in the process, so two admins editing different workflows would see each other's states.
-- **Requests are read-only.** No add (403), no delete (403), and every field is shown as text. Changing state happens only through the Day 3 engine.
+- **Requests are read-only.** No add (403), no delete (403), and every field is shown as text. Changing state happens only through the Week 4 engine.
 
 Live check as `admin` (captured):
 
@@ -301,7 +301,7 @@ $ python manage.py seed_demo
 seed_demo: created 0 roles, 0 teams, 0 users, 0 workflows (existing rows left in place).
 ```
 
-(0 users because the Day 1 users already existed in this database.)
+(0 users because the Week 2 users already existed in this database.)
 
 ---
 
@@ -326,7 +326,7 @@ $ python manage.py migrate
 
 To see the SQL, including the partial index: `python manage.py sqlmigrate workflows 0001`.
 
-`makemigrations --check --dry-run` reported `No changes detected` at the end of the day, so the models and the migration file agree.
+`makemigrations --check --dry-run` reported `No changes detected` at the end of the week, so the models and the migration file agree.
 
 ---
 
@@ -363,9 +363,9 @@ tests/test_workflow_definition.py .........................              [100%]
 | No 500s | `test_malformed_payload_returns_400_not_500`, `test_service_error_after_serializer_validation_is_400_not_500`, `test_two_initial_states_in_admin_is_a_form_error_not_a_crash` |
 | History can't be destroyed | `test_state_with_requests_cannot_be_deleted`, `test_user_with_requests_cannot_be_deleted`, `test_requests_are_read_only_in_admin` |
 | No N+1 queries | `test_list_query_count_does_not_grow_with_workflows`, `test_admin_workflow_list_query_count_is_constant` |
-| Day 8 is possible without engine changes | `test_conditional_twins_are_allowed` |
+| Week 9 is possible without engine changes | `test_conditional_twins_are_allowed` |
 
-Suite time: about 18 s for 86 tests. Most of it is still PBKDF2 hashing in Day 1 tests (Day 1 review item 7).
+Suite time: about 18 s for 86 tests. Most of it is still PBKDF2 hashing in Week 2 tests (Week 2 review item 7).
 
 ---
 
@@ -388,13 +388,13 @@ Each mutation breaks one rule in a throwaway copy, then runs the relevant test f
 
 Plus one more after the N+1 fix: putting the "usable" column back in the admin list made `test_admin_workflow_list_query_count_is_constant` fail with `assert 35 == 10`.
 
-Honest caveat: M4 and M5 would have **survived** against the first green suite (82 tests), because those two error paths had no tests then. I found that by reading the code, added the tests, and only then ran the mutations. See BUG-02 in `DAY2_BUGS.md`.
+Honest caveat: M4 and M5 would have **survived** against the first green suite (82 tests), because those two error paths had no tests then. I found that by reading the code, added the tests, and only then ran the mutations. See BUG-02 in `week03_bugs.md`.
 
 ---
 
 ## Step 11: live run
 
-Dev server running, `seed_demo` applied, then `python scripts/smoke_day2.py`:
+Dev server running, `seed_demo` applied, then `python scripts/smoke_week3.py`:
 
 ```
 [PASS] alice can list workflows and sees the seeded 'Leave approval'  (HTTP 200, ['Leave approval'])
@@ -421,9 +421,9 @@ created request 1 state = DRAFT
 
 ---
 
-## How to verify Day 2 yourself
+## How to verify Week 3 yourself
 
-You need the Day 1 setup (venv, `.env`). In PowerShell from the `FlowGuard` folder:
+You need the Week 2 setup (venv, `.env`). In PowerShell from the `FlowGuard` folder:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -437,11 +437,11 @@ Second window:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-python scripts\smoke_day2.py        # expect: All checks passed.
-python scripts\smoke_day1.py        # Day 1 still passes
+python scripts\smoke_week3.py        # expect: All checks passed.
+python scripts\smoke_week2.py        # Week 2 still passes
 ```
 
-Wait about a minute between the two scripts, or set `LOGIN_THROTTLE_RATE=100/min` in `.env`. Together they make several logins from the same IP (Day 1 BUG-02).
+Wait about a minute between the two scripts, or set `LOGIN_THROTTLE_RATE=100/min` in `.env`. Together they make several logins from the same IP (Week 2 BUG-02).
 
 Then do it by hand in the browser: http://127.0.0.1:8000/admin/ → **Workflows → Add**. Build "Leave approval (by hand)" following Step 5. Then try to break it: tick *Is initial* on two states and watch the form error, or delete the `reject` and `approve` rows and read **Definition problems**.
 
@@ -456,10 +456,10 @@ Invoke-RestMethod http://127.0.0.1:8000/api/workflows/ -Headers @{Authorization=
 ### Check your understanding
 
 1. Why can a workflow have many non-initial states when there is a unique index on `workflow_id`?
-2. Which Day 2 rules would a raw `Transition.objects.create(...)` in the shell get past, and which would still stop it?
+2. Which Week 3 rules would a raw `Transition.objects.create(...)` in the shell get past, and which would still stop it?
 3. Why does a Django `ValidationError` raised inside a DRF view turn into a 500?
 4. Why is storing `obj` on `self` inside a `ModelAdmin` a concurrency bug?
-5. What happens on Day 8 to an expense with `amount = null` under the rules `amount <= 50000` and `amount > 50000`?
+5. What happens in Week 9 to an expense with `amount = null` under the rules `amount <= 50000` and `amount > 50000`?
 
 ---
 
@@ -471,29 +471,29 @@ Worst first.
 
 The API refuses edits, but **the admin site does not**. An admin can delete the `approve` transition while ten requests sit in PENDING, and those requests are stranded. Their state still exists (PROTECT stops it from being deleted), but there is no way out. The admin page will then list the problem, but only **after** the damage. Changing `allowed_roles` mid-flight silently changes who can approve requests that were submitted under the old rules.
 
-Steel-manning the opposition: every serious workflow engine (Camunda, Temporal, AWS Step Functions) **versions** definitions, and each running instance stays pinned to the version it started on. Without versioning, FlowGuard's audit trail on Day 5 will faithfully record actions taken under rules that no longer exist, and you will not be able to show which rules applied.
+Steel-manning the opposition: every serious workflow engine (Camunda, Temporal, AWS Step Functions) **versions** definitions, and each running instance stays pinned to the version it started on. Without versioning, FlowGuard's audit trail in Week 6 will faithfully record actions taken under rules that no longer exist, and you will not be able to show which rules applied.
 
-Cheapest fix before Day 3: once a workflow has requests, make its states and transitions **read-only in the admin**. To change the process, create "Leave approval v2" and deactivate v1. Proper versioning is out of scope, but it will come up in the viva.
+Cheapest fix before Week 4: once a workflow has requests, make its states and transitions **read-only in the admin**. To change the process, create "Leave approval v2" and deactivate v1. Proper versioning is out of scope, but it will come up in the viva.
 
 ### 2. Integrity rules that only Python enforces
 
-`Transition.workflow` duplicates `from_state.workflow`, and the database cannot ensure they agree. `Request.current_state` belonging to `Request.workflow` is likewise checked only in `clean()`. A shell script or a careless data migration can break both. **For Day 3:** have `perform_transition` look up candidates by `from_state=request.current_state` (which implies the workflow) and **not** by `Transition.workflow`, so a mismatched row can never be used.
+`Transition.workflow` duplicates `from_state.workflow`, and the database cannot ensure they agree. `Request.current_state` belonging to `Request.workflow` is likewise checked only in `clean()`. A shell script or a careless data migration can break both. **For Week 4:** have `perform_transition` look up candidates by `from_state=request.current_state` (which implies the workflow) and **not** by `Transition.workflow`, so a mismatched row can never be used.
 
 ### 3. The model is called `Request`
 
-Every DRF view method receives an HTTP `request`. From Day 3, views will juggle `request` (HTTP) and a `Request` (approval) side by side. Something like `request.user` vs `req.created_by` is a mistake waiting to happen in exactly the permission code where mistakes are security bugs. Renaming to `ApprovalRequest` costs one migration **today**. After Day 5, audit entries will store `entity_type="Request"` inside hashed payloads, and the old name is frozen into the chain forever. Decide before Day 3.
+Every DRF view method receives an HTTP `request`. From Week 4, views will juggle `request` (HTTP) and a `Request` (approval) side by side. Something like `request.user` vs `req.created_by` is a mistake waiting to happen in exactly the permission code where mistakes are security bugs. Renaming to `ApprovalRequest` costs one migration **this week**. After Week 6, audit entries will store `entity_type="Request"` inside hashed payloads, and the old name is frozen into the chain forever. Decide before Week 4.
 
 ### 4. The ambiguity rule blocks an "else" branch
 
-Day 2 requires every twin transition to have a condition. Day 8's expense rule then needs `amount <= 50000` and `amount > 50000`. An expense with **no amount** (`null`) fails both, and the request is stuck with "no condition matched". The Day 2 validator does not check whether twin conditions cover every possible value. For single-field comparisons like these it could, with interval checks, but `null` amounts and `data.*` keys of unknown type make it messy, so gaps will exist. A better rule for Day 8: allow **exactly one unconditional twin** as an explicit fallback (`else`), always evaluated last, and define what `null` means in comparisons. Day 2's rule should be relaxed then.
+Week 3 requires every twin transition to have a condition. Week 9's expense rule then needs `amount <= 50000` and `amount > 50000`. An expense with **no amount** (`null`) fails both, and the request is stuck with "no condition matched". The Week 3 validator does not check whether twin conditions cover every possible value. For single-field comparisons like these it could, with interval checks, but `null` amounts and `data.*` keys of unknown type make it messy, so gaps will exist. A better rule for Week 9: allow **exactly one unconditional twin** as an explicit fallback (`else`), always evaluated last, and define what `null` means in comparisons. Week 3's rule should be relaxed then.
 
 ### 5. Who may create a request is not data-driven yet
 
-FR4 says "an employee can create a request". If Day 3 hard-codes `has_role("EMPLOYEE")` in the view, the next workflow that a contractor or a manager can start needs a code change, which breaks NFR6. Options: derive it from the roles on the initial state's outgoing transitions, or add `Workflow.creator_roles`. The first needs no schema change.
+FR4 says "an employee can create a request". If Week 4 hard-codes `has_role("EMPLOYEE")` in the view, the next workflow that a contractor or a manager can start needs a code change, which breaks NFR6. Options: derive it from the roles on the initial state's outgoing transitions, or add `Workflow.creator_roles`. The first needs no schema change.
 
 ### 6. `workflow_problems()` costs about 5 queries per call
 
-It ran once per row in the admin list (BUG-05, fixed) and still runs on every `create_request()`. That is fine at demo scale, but for Day 3's request-creation endpoint, cache the result per workflow or validate only on save.
+It ran once per row in the admin list (BUG-05, fixed) and still runs on every `create_request()`. That is fine at demo scale, but for Week 4's request-creation endpoint, cache the result per workflow or validate only on save.
 
 ### 7. Amount has no currency
 
@@ -501,27 +501,27 @@ It ran once per row in the admin list (BUG-05, fixed) and still runs on every `c
 
 ### Harsh truth
 
-Day 2 is where FlowGuard stops being a tutorial. But "workflows as data" is a well-worn idea (BPMN engines, Django packages like `django-fsm` and `viewflow`). The project is credible only if the guard rails are visibly better than a hard-coded `if status == "PENDING"`. Today's validator, constraints and tests are that evidence. Items 1 and 3 above are the ones an examiner will find first.
+Week 3 is where FlowGuard stops being a tutorial. But "workflows as data" is a well-worn idea (BPMN engines, Django packages like `django-fsm` and `viewflow`). The project is credible only if the guard rails are visibly better than a hard-coded `if status == "PENDING"`. This week's validator, constraints and tests are that evidence. Items 1 and 3 above are the ones an examiner will find first.
 
 ---
 
-## Day 1 review items: status
+## Week 2 review items: status
 
-| Day 1 item | Status after Day 2 |
+| Week 2 item | Status after Week 3 |
 |---|---|
-| 1. Self-approval (bob) | Still open; scheduled for Day 4 |
-| 2. JWT revocation | Open; before Day 10 |
+| 1. Self-approval (bob) | Still open; scheduled for Week 5 |
+| 2. JWT revocation | Open; before Week 11 |
 | 3. Three permission systems | **Decided and tested**: API trusts the ADMIN role only (`accounts/permissions.py`) |
-| 5. SQLite ignores row locks | Still open, and now more urgent: Day 3 writes the first `select_for_update` |
+| 5. SQLite ignores row locks | Still open, and now more urgent: Week 4 writes the first `select_for_update` |
 | 7. Slow PBKDF2 in tests | Open; suite at about 18 s for 86 tests |
 
 ---
 
-## What Day 3 builds on
+## What Week 4 builds on
 
 - `Transition.allowed_roles` + `User.has_role()` → role checks (wrong role gets 403).
 - `create_request()` → `POST /api/requests/`.
 - `workflow_problems()` → refuse to move requests in broken workflows.
 - The `(workflow, current_state)` index → list by state.
 
-Day 3 starts only when you say **continue**.
+Week 4 starts only when you say **continue**.

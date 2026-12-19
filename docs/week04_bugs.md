@@ -1,6 +1,6 @@
-# FlowGuard Day 3 bug and error log
+# FlowGuard Week 4 bug and error log
 
-Every error, failure or surprise during Day 3, including the code review and refactor, with the real output, the cause and the fix. Nothing is invented. Items found by **reading the code** (no failing run) are labelled that way.
+Every error, failure or surprise during Week 4, including the code review and refactor, with the real output, the cause and the fix. Nothing is invented. Items found by **reading the code** (no failing run) are labelled that way.
 
 ## Summary
 
@@ -13,11 +13,11 @@ Every error, failure or surprise during Day 3, including the code review and ref
 | REVIEW-01 | Silent empty default hid a missing serializer context | Code review | Fixed |
 | REVIEW-02 | Lock checked 21 times per admin page | Code review + query count | Fixed (21 → 1) |
 | REVIEW-03 | Field limits duplicated between serializer and model | Code review | Fixed |
-| LINT-01 | `raise` without `from`, import order, long lines | ruff | Fixed in Day 3 code; 3 Day 2 lines left |
+| LINT-01 | `raise` without `from`, import order, long lines | ruff | Fixed in Week 4 code; 3 Week 3 lines left |
 | ENV-01 | Docker not available; one cleanup command blocked | Build environment | Worked around; not a project bug |
-| LATENT-01..06 | Design gaps | Review | Open, with target day |
+| LATENT-01..06 | Design gaps | Review | Open, with target week |
 
-The baseline suite was **not** green on its first run (BUG-01, BUG-02), unlike Days 1 and 2. The most important finding of the day (BUG-04) passed every SQLite test and the code review, and only appeared on the real database.
+The baseline suite was **not** green on its first run (BUG-01, BUG-02), unlike Weeks 2 and 3. The most important finding of the week (BUG-04) passed every SQLite test and the code review, and only appeared on the real database.
 
 ---
 
@@ -105,7 +105,7 @@ FAILED tests/test_transitions.py::test_unknown_transition_name_is_400 - Attri...
 
 **Severity:** high. In production, the second of two managers clicking "approve" at the same moment would get a **500** instead of a clean "already approved" 400.
 
-**Found:** running the whole suite against a throwaway local PostgreSQL 16 (Day 3 step 8). On SQLite the test is skipped, because SQLite ignores row locks. The baseline code and the refactored code both had this bug.
+**Found:** running the whole suite against a throwaway local PostgreSQL 16 (Week 4 step 8). On SQLite the test is skipped, because SQLite ignores row locks. The baseline code and the refactored code both had this bug.
 
 **Real output:**
 
@@ -149,7 +149,7 @@ The second line proves the lock is **necessary**: without it, both managers appr
 **Lessons:**
 
 1. `select_for_update()` combined with `select_related()` is a trap on PostgreSQL whenever the update changes a joined key.
-2. A test that is skipped on your database is a test you are not running. This one was correct, but the code it guards was not. That is the Day 1 review's warning about SQLite, now with a concrete bug attached.
+2. A test that is skipped on your database is a test you are not running. This one was correct, but the code it guards was not. That is the Week 2 review's warning about SQLite, now with a concrete bug attached.
 
 ---
 
@@ -174,7 +174,7 @@ after:  change page queries: 46, lock checks: 1
 
 **Cause:** each inline permission method (`has_add`, `has_change`, `has_delete`, for 2 inlines, called several times while rendering) ran its own `EXISTS` query.
 
-**Fix:** the result is cached on the **workflow object**, which Django builds fresh for each HTTP request, never on the `ModelAdmin` (`self`), which is shared by every request in the process (Day 2 TRAP-03).
+**Fix:** the result is cached on the **workflow object**, which Django builds fresh for each HTTP request, never on the `ModelAdmin` (`self`), which is shared by every request in the process (Week 3 TRAP-03).
 
 ### REVIEW-03: Field limits written twice
 
@@ -195,7 +195,7 @@ tests/test_permissions.py:74:111: E501 Line too long (111 > 110)
 ... (16 in total, 3 of them in generated migrations)
 ```
 
-All the Day 3 findings were fixed. The two B904 findings in Day 2 code (`serializers.py`, `services.py`) were fixed too, since they sat in files edited today. `raise ... from exc` keeps the original error in the traceback. Three long lines in Day 2 tests and scripts were left alone (out of today's scope).
+All the Week 4 findings were fixed. The two B904 findings in Week 3 code (`serializers.py`, `services.py`) were fixed too, since they sat in files edited this week. `raise ... from exc` keeps the original error in the traceback. Three long lines in Week 3 tests and scripts were left alone (out of this week's scope).
 
 ---
 
@@ -203,31 +203,31 @@ All the Day 3 findings were fixed. The two B904 findings in Day 2 code (`seriali
 
 ### ENV-01: No Docker; one cleanup command blocked
 
-- `docker info` → `failed to connect to the docker API at unix:///var/run/docker.sock`. The PostgreSQL check used the PostgreSQL 16 binaries already installed in the build environment instead: `initdb` plus `pg_ctl` on port 54329, a separate virtual environment with `psycopg`, and a settings file outside the project. **The delivered project is unchanged; it still uses SQLite until Day 9.**
+- `docker info` → `failed to connect to the docker API at unix:///var/run/docker.sock`. The PostgreSQL check used the PostgreSQL 16 binaries already installed in the build environment instead: `initdb` plus `pg_ctl` on port 54329, a separate virtual environment with `psycopg`, and a settings file outside the project. **The delivered project is unchanged; it still uses SQLite until Week 10.**
 - A command that combined `rm -rf` of a scratch folder with starting PostgreSQL as another user was **blocked by a safety check** in my environment. Nothing was deleted. I started PostgreSQL in a new, empty folder instead (`/tmp/pgfg`), so no removal was needed.
 
 ---
 
 ## D. Latent issues (open)
 
-Full reasoning is in `day03_walkthrough.md`, "Where this design will fail".
+Full reasoning is in `week04_walkthrough.md`, "Where this design will fail".
 
 | ID | Issue | Fix by |
 |---|---|---|
-| LATENT-01 | Managers can act on other teams' requests and on their own (strict-xfail tests in place) | Day 4 |
-| LATENT-02 | Visibility hard-codes MANAGER/FINANCE/ADMIN; a new approver role needs a code change | Day 4, when visibility is rewritten |
-| LATENT-03 | `comment` is accepted and discarded | Day 4 (`RequestHistory`) |
-| LATENT-04 | `QuerySet.update()` and raw SQL bypass the workflow lock | Day 9: database trigger on PostgreSQL |
-| LATENT-05 | Conditional workflows can be created but their requests stop with 501 | Day 8, or reject conditions in the validator until then |
-| LATENT-06 | The race test is skipped on SQLite, so any SQLite-only CI never runs it | Day 9 (or earlier PostgreSQL) |
+| LATENT-01 | Managers can act on other teams' requests and on their own (strict-xfail tests in place) | Week 5 |
+| LATENT-02 | Visibility hard-codes MANAGER/FINANCE/ADMIN; a new approver role needs a code change | Week 5, when visibility is rewritten |
+| LATENT-03 | `comment` is accepted and discarded | Week 5 (`RequestHistory`) |
+| LATENT-04 | `QuerySet.update()` and raw SQL bypass the workflow lock | Week 10: database trigger on PostgreSQL |
+| LATENT-05 | Conditional workflows can be created but their requests stop with 501 | Week 9, or reject conditions in the validator until then |
+| LATENT-06 | The race test is skipped on SQLite, so any SQLite-only CI never runs it | Week 10 (or earlier PostgreSQL) |
 
 ### Carried over
 
 | From | Item | Status |
 |---|---|---|
-| Day 1 LATENT-02 | Self-approval | Still open, now has a strict-xfail test |
-| Day 1 review 7 | Slow PBKDF2 in tests | **Closed**: fast test hasher, suite 17.6 s → about 3 s |
-| Day 1 review 9 | Role checks causing N+1 | **Closed for `/api/requests/`**: roles read once per request, list takes 4 queries flat |
-| Day 2 LATENT-02 | Engine trusting `Transition.workflow` | **Closed**: candidates filtered on both ends' workflow |
-| Day 2 LATENT-03 | `Request` name | **Kept** (strict report rule); hazard handled by naming convention |
-| Day 2 LATENT-05 | Who may create is not data-driven | **Closed**: `creator_roles()` |
+| Week 2 LATENT-02 | Self-approval | Still open, now has a strict-xfail test |
+| Week 2 review 7 | Slow PBKDF2 in tests | **Closed**: fast test hasher, suite 17.6 s → about 3 s |
+| Week 2 review 9 | Role checks causing N+1 | **Closed for `/api/requests/`**: roles read once per request, list takes 4 queries flat |
+| Week 3 LATENT-02 | Engine trusting `Transition.workflow` | **Closed**: candidates filtered on both ends' workflow |
+| Week 3 LATENT-03 | `Request` name | **Kept** (strict report rule); hazard handled by naming convention |
+| Week 3 LATENT-05 | Who may create is not data-driven | **Closed**: `creator_roles()` |

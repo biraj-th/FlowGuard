@@ -29,7 +29,7 @@ def run_python(*args: str, **env: str) -> subprocess.CompletedProcess:
 @pytest.fixture(autouse=True)
 def _fast_password_hashing(request, settings):
     """PBKDF2 at 1,000,000 iterations costs ~0.2 s per user created or login
-    (Day 1 review item 7). Tests use Django's fast test hasher instead, except
+    (Week 2 review item 7). Tests use Django's fast test hasher instead, except
     tests marked @pytest.mark.real_hasher, which check the real one."""
     if "real_hasher" not in request.keywords:
         settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
@@ -90,7 +90,7 @@ def act(client: APIClient, approval, transition: str, **extra):
     )
 
 
-# --- Day 2 ------------------------------------------------------------------
+# --- Week 3 ------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -114,13 +114,13 @@ def leave_workflow(roles, leave_definition):
 
 @pytest.fixture
 def expense_workflow(roles):
-    """The built-in expense workflow (Day 8): claims above 50,000 go on to FINANCE."""
+    """The built-in expense workflow (Week 9): claims above 50,000 go on to FINANCE."""
     from workflows.services import create_workflow
 
     return create_workflow(copy.deepcopy(EXPENSE_APPROVAL))
 
 
-# --- Day 3 ------------------------------------------------------------------
+# --- Week 4 ------------------------------------------------------------------
 
 
 @pytest.fixture

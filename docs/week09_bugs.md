@@ -1,17 +1,17 @@
-# FlowGuard Day 8 bug and error log
+# FlowGuard Week 9 bug and error log
 
-Every error, warning and problem met while building, testing and reviewing Day 8, with its cause and fix. Outputs are the real ones from 13 Dec 2026.
+Every error, warning and problem met while building, testing and reviewing Week 9, with its cause and fix. Outputs are the real ones from 13 Dec 2026.
 
 ## Summary
 
 | Kind | Count | Open |
 |---|---|---|
-| Bugs in today's code, caught by the test runs | 1 (BUG-01, PostgreSQL only) | 0 |
-| Expected breaks when the Day 3 placeholder was replaced | 3 (BREAK-01 to 03) | 0 |
+| Bugs in this week's code, caught by the test runs | 1 (BUG-01, PostgreSQL only) | 0 |
+| Expected breaks when the Week 4 placeholder was replaced | 3 (BREAK-01 to 03) | 0 |
 | Holes found while designing the conditions, fixed before any test ran | 6 (HOLE-01 to 06) | 0 |
 | Mistakes in my own drafts, caught in review before running | 3 (DRAFT-01 to 03) | 0 |
-| Lint (ruff, three runs) | 18 in today's files | 0 (6 old ones in the Day 2/3 smoke scripts left alone) |
-| Findings about the application, not fixed today | 2 (FIND-01, FIND-02) | 2, decisions for you |
+| Lint (ruff, three runs) | 18 in this week's files | 0 (6 old ones in the Week 3/4 smoke scripts left alone) |
+| Findings about the application, not fixed this week | 2 (FIND-01, FIND-02) | 2, decisions for you |
 | Latent issues | 6 | 6 |
 
 ---
@@ -34,7 +34,7 @@ E   assert '{"field": "amount", "op": "<=", "value": 1000}' in '\'approve\' has 
 
 **Fix.** `json.dumps(t.condition, sort_keys=True)` in `choose_transition()`, with a comment saying why. 296 passed on PostgreSQL.
 
-**Lesson.** Anything built from a JSON field that a person or a test compares as text must be canonical. The audit chain already does this (`canonical_json`, Day 5); this message had not. It is exactly the kind of bug that only shows on the production database, which is why the PostgreSQL run is part of every day.
+**Lesson.** Anything built from a JSON field that a person or a test compares as text must be canonical. The audit chain already does this (`canonical_json`, Week 6); this message had not. It is exactly the kind of bug that only shows on the production database, which is why the PostgreSQL run is part of every week.
 
 ---
 
@@ -47,7 +47,7 @@ tests/test_transitions.py:18: in <module>
 E   ImportError: cannot import name 'ConditionsNotSupported' from 'workflows.services'
 ```
 
-Day 3's placeholder (501 `conditions_not_supported_yet`) was removed on purpose. The test that pinned it, `test_conditional_transitions_wait_for_day_8`, was deleted; real routing tests replace it.
+Week 4's placeholder (501 `conditions_not_supported_yet`) was removed on purpose. The test that pinned it, `test_conditional_transitions_wait_for_day_8`, was deleted; real routing tests replace it.
 
 ### BREAK-02: `seed_demo` now creates 2 workflows
 
@@ -61,13 +61,13 @@ Correct new behaviour (report 7: `seed_demo` creates "both workflows"). The test
 
 ### BREAK-03: the known-gap test for role deletion
 
-`test_known_gap_deleting_a_role_in_use_strands_its_requests` pinned Day 7 FIND-01. With the guard in place its `delete()` raises `ProtectedError`, as intended. Replaced by `test_a_role_that_a_transition_allows_cannot_be_deleted`.
+`test_known_gap_deleting_a_role_in_use_strands_its_requests` pinned Week 8 FIND-01. With the guard in place its `delete()` raises `ProtectedError`, as intended. Replaced by `test_a_role_that_a_transition_allows_cannot_be_deleted`.
 
 ---
 
 ## C. Holes found while designing the conditions (fixed before any test ran)
 
-Each of these is a way a request could get stuck, or a rule could quietly never hold. None existed in a running system yet, because conditions were not evaluated before today.
+Each of these is a way a request could get stuck, or a rule could quietly never hold. None existed in a running system yet, because conditions were not evaluated before this week.
 
 | ID | Hole | What would have happened | Fix |
 |---|---|---|---|
@@ -129,18 +129,18 @@ tests/test_permissions.py    2 x E501     tests/test_transitions.py   7 x E501
 scripts/mutation_check.py    5 x E501
 ```
 
-All wrapped. B905: `zip(cuts, cuts[1:])` became `itertools.pairwise(cuts)`, which says what it means. Left untouched, as on Day 7: 6 long lines in `scripts/smoke_day2.py` and `smoke_day3.py`.
+All wrapped. B905: `zip(cuts, cuts[1:])` became `itertools.pairwise(cuts)`, which says what it means. Left untouched, as in Week 8: 6 long lines in `scripts/smoke_week3.py` and `smoke_week4.py`.
 
 ---
 
 ## F. Environment (not project bugs)
 
-* The PostgreSQL sandbox server was stopped at the end of Day 7; restarted with `runuser -u postgres -- pg_ctl ... start` (pg_ctl refuses to run as root, Day 7 ENV-02).
-* A throwaway check on the live database first failed with `WorkflowLockedError: Cannot change a transition's allowed roles: requests already use this workflow`. Correct behaviour: the live run had created expense requests, so the Day 3 lock froze the workflow. The check used a fresh scratch workflow instead.
+* The PostgreSQL sandbox server was stopped at the end of Week 8; restarted with `runuser -u postgres -- pg_ctl ... start` (pg_ctl refuses to run as root, Week 8 ENV-02).
+* A throwaway check on the live database first failed with `WorkflowLockedError: Cannot change a transition's allowed roles: requests already use this workflow`. Correct behaviour: the live run had created expense requests, so the Week 4 lock froze the workflow. The check used a fresh scratch workflow instead.
 
 ---
 
-## G. Findings about the application (not fixed today; decisions for you)
+## G. Findings about the application (not fixed this week; decisions for you)
 
 ### FIND-01: in the demo data, nobody can complete a finance officer's claim
 
@@ -150,7 +150,7 @@ The Finance team has no manager, and frank is the only FINANCE holder. Live run,
 frank's claim offers: {'alice': '404', 'bob': '404', 'frank': [], 'admin': []}
 ```
 
-Nobody can move it, and above the limit it would stall a second time at PENDING_FINANCE (frank cannot review his own claim). The same was already true of frank's leave since Day 4. The engine is right: this is missing demo data. Recommended: a Finance manager in `seed_demo` (fiona, MANAGER + FINANCE, as in the tests) and a second FINANCE holder.
+Nobody can move it, and above the limit it would stall a second time at PENDING_FINANCE (frank cannot review his own claim). The same was already true of frank's leave since Week 5. The engine is right: this is missing demo data. Recommended: a Finance manager in `seed_demo` (fiona, MANAGER + FINANCE, as in the tests) and a second FINANCE holder.
 
 ### FIND-02: one person can pass both approval steps of the same claim
 
@@ -166,14 +166,14 @@ fiona (MANAGER of Finance + FINANCE) approves frank's 85,000 claim at PENDING_MA
 | LATENT-02 | Route coverage is proven only for twins on one field; twins on different fields can overlap or leave gaps, refused at run time (409 / 400) after submission | Accepted; document for workflow authors |
 | LATENT-03 | A single conditional transition with no twin (approve only up to 1,000) leaves larger amounts with that action unavailable, by design; nothing warns the author | Accepted; the action list does not offer it, the engine answers 400 with the conditions |
 | LATENT-04 | Strict types: `{"days": "5"}` does not meet `data.days > 3` | Accepted; refused at creation with a clear message |
-| LATENT-05 | A refused role deletion writes `role.deleted` (Day 6 signal runs first) and rolls it back; on PostgreSQL it takes the chain lock for nothing | Accepted; tested that nothing is left behind |
-| LATENT-06 | The 50 mutants are still hand-written | One mechanical mutation run before the final report (Day 11) |
+| LATENT-05 | A refused role deletion writes `role.deleted` (Week 7 signal runs first) and rolls it back; on PostgreSQL it takes the chain lock for nothing | Accepted; tested that nothing is left behind |
+| LATENT-06 | The 50 mutants are still hand-written | One mechanical mutation run before the final report (Week 12) |
 
-### Carried over from Day 7
+### Carried over from Week 8
 
 | From | Item | Status |
 |---|---|---|
-| Day 7 FIND-01 / Day 6 LATENT-07 | Deleting a role strands its requests | **Fixed today** |
-| Day 7 LATENT-02 | Both tables cover the leave workflow only | **Fixed today**: 10 expense situations in `ACTION_TABLE` |
-| Day 7 LATENT-03 | PostgreSQL-only tests skip on SQLite | Unchanged (Day 9) |
-| Day 7 LATENT-04..06, Day 6 LATENT-01..03 and others | Admin list pages untested, status codes not bodies, after-commit code, tail deletion, chain protects the log not the data, unkeyed hash | Unchanged |
+| Week 8 FIND-01 / Week 7 LATENT-07 | Deleting a role strands its requests | **Fixed this week** |
+| Week 8 LATENT-02 | Both tables cover the leave workflow only | **Fixed this week**: 10 expense situations in `ACTION_TABLE` |
+| Week 8 LATENT-03 | PostgreSQL-only tests skip on SQLite | Unchanged (Week 10) |
+| Week 8 LATENT-04..06, Week 7 LATENT-01..03 and others | Admin list pages untested, status codes not bodies, after-commit code, tail deletion, chain protects the log not the data, unkeyed hash | Unchanged |

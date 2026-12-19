@@ -1,5 +1,5 @@
 """
-Mutation check (Day 7; Day 8 adds C*, R*; Day 9 adds F*, L*, O*; Day 10 K*; Day 11 E*): does the test suite notice
+Mutation check (Week 8; Week 9 adds C*, R*; Week 10 adds F*, L*, O*; Week 11 K*; Week 12 E*): does the test suite notice
 when a rule is broken?
 
 Coverage only says a line RAN during the tests. This script breaks one rule at
@@ -18,7 +18,7 @@ Every copy runs on SQLite (DATABASE=sqlite, an in-memory test database), so
 the parallel copies never fight over one PostgreSQL test database. So the
 PostgreSQL-only rules are not in this list, because their tests skip on
 SQLite: the request row lock and the audit chain lock (checked by hand on
-Day 7), the UTF-8 database check and the double-click race (Day 9, by hand).
+Week 8), the UTF-8 database check and the double-click race (Week 10, by hand).
 """
 
 import os
@@ -85,7 +85,7 @@ MUTANTS = {
         ("D3", "a transition may loop to itself", "        if src == dst:", "        if False:"),
         ("D4", "duplicate transitions allowed", "        if key in seen:", "        if False:"),
     ],
-    "workflows/conditions.py": [  # routing on conditions (Day 8; report 3.4, 4.3; FR7)
+    "workflows/conditions.py": [  # routing on conditions (Week 9; report 3.4, 4.3; FR7)
         ("C1", "every condition holds",
          "    return not condition_errors(condition) and _holds(", "    return True or ("),
         ("C2", "a claim AT the limit goes to finance",
@@ -99,7 +99,7 @@ MUTANTS = {
          'if field != "amount" or p >= 0}', "if True}"),
         ("C8", "a field may be compared with text and numbers", "if len(both) > 1", "if False"),
     ],
-    "workflows/signals.py": [  # a role in use stays (Day 7 FIND-01)
+    "workflows/signals.py": [  # a role in use stays (Week 8 FIND-01)
         ("R1", "a role that transitions allow can be deleted",
          "    if used := transitions_allowing([instance]):", "    if used := []:"),
     ],
@@ -109,7 +109,7 @@ MUTANTS = {
         ("F3", "the admin offers to rename a built-in role (then fails)",
          'return ("name",) if obj and obj.name in RoleName.ALL else ()', "return ()"),
     ],
-    "accounts/models.py": [  # names that code gives meaning to (Day 9)
+    "accounts/models.py": [  # names that code gives meaning to (Week 10)
         ("F2", "a built-in role can be renamed",
          "            if stored in RoleName.ALL and stored != self.name:", "            if False:"),
     ],
@@ -120,7 +120,7 @@ MUTANTS = {
         ("E8", "seed_demo accepts a weak demo password", "            validate_password(password)\n",
          "            pass\n"),
     ],
-    "workflows/filters.py": [  # FR11 (Day 9)
+    "workflows/filters.py": [  # FR11 (Week 10)
         ("L1", "status matches in any letter case",
          'field_name="current_state__name",', 'field_name="current_state__name", lookup_expr="iexact",'),
         ("L2", "dates in US order are accepted", 'input_formats=["%Y-%m-%d"],', ""),
@@ -143,7 +143,7 @@ MUTANTS = {
         ("O3", "a typo in DATABASE falls back to SQLite",
          '    raise ImproperlyConfigured(f"DATABASE must be postgresql or sqlite, not {DATABASE!r}.")',
          '    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}'),
-        ("K1", "nothing serves /static/ under gunicorn (day09 FIND-01)",
+        ("K1", "nothing serves /static/ under gunicorn (week10 FIND-01)",
          '    "whitenoise.middleware.WhiteNoiseMiddleware",\n', ""),
         ("K2", "static files are not compressed", "whitenoise.storage.CompressedStaticFilesStorage",
          "django.contrib.staticfiles.storage.StaticFilesStorage"),
@@ -161,7 +161,7 @@ MUTANTS = {
     "config/urls.py": [
         ("K7", "the site root is a 404", '    path("", demo_client, name="demo-client"),\n', ""),
     ],
-    "config/views.py": [  # the demo client (Day 11)
+    "config/views.py": [  # the demo client (Week 12)
         ("E1", "the page runs any inline script", "script-src {_hash(script)};", "script-src 'unsafe-inline';"),
         ("E2", "a CRLF checkout breaks the page's own script", 'html = CLIENT.read_text(encoding="utf-8")',
          "html = CLIENT.read_bytes().decode()"),
@@ -191,7 +191,7 @@ MUTANTS = {
         ("K12", "CRLF line endings (a Windows checkout)", "set -e\n", "set -e\r\n"),
     ],
     "workflows/serializers.py": [  # the action list offers exactly what the engine allows (report 5.4)
-        # P13-P16 retired on Day 8: the action list has no rules of its own any more, it asks
+        # P13-P16 retired in Week 9: the action list has no rules of its own any more, it asks
         # services.choose_transition(), so the engine's mutants above break both at once.
         ("P12", "action list offers every action leaving the state",
          "if services.may_take(obj, name, user, roles, outgoing)", "if True"),
@@ -282,7 +282,7 @@ def run(mutant) -> tuple[str, str]:
 def main(wanted: list[str]) -> int:
     every = [(mid, rel, rule, old, new) for rel, group in MUTANTS.items() for mid, rule, old, new in group]
     ids = [m[0] for m in every]
-    if duplicates := {i for i in ids if ids.count(i) > 1}:  # an id must name one mutant (day10_bugs)
+    if duplicates := {i for i in ids if ids.count(i) > 1}:  # an id must name one mutant (week11_bugs)
         print(f"Duplicate mutant id(s): {', '.join(sorted(duplicates))}")
         return 2
     if unknown := set(wanted) - {m[0] for m in every}:

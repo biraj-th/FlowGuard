@@ -1,14 +1,14 @@
-# FlowGuard Day 8 walkthrough: expense workflow with amount-based routing to finance
+# FlowGuard Week 9 walkthrough: expense workflow with amount-based routing to finance
 
 **Done when (from the plan):** two workflows run without changes to the engine code.
 
-**Status: done and verified.** The engine learned one general thing today, how to choose between transitions by their conditions. The expense workflow itself is pure data: it is POSTed to `/api/workflows/` as JSON in a test and runs end to end, and `seed_demo` creates it from a dict. No line of engine code mentions expenses, finance or 50,000.
+**Status: done and verified.** The engine learned one general thing this week, how to choose between transitions by their conditions. The expense workflow itself is pure data: it is POSTed to `/api/workflows/` as JSON in a test and runs end to end, and `seed_demo` creates it from a dict. No line of engine code mentions expenses, finance or 50,000.
 
-**First step, as you asked:** a role that any transition allows can no longer be deleted (Day 7 FIND-01).
+**First step, as you asked:** a role that any transition allows can no longer be deleted (Week 8 FIND-01).
 
 **Test results on the final, refactored code:**
 
-| Run | Day 7 suite | Day 8 suite |
+| Run | Week 8 suite | Week 9 suite |
 |---|---|---|
 | SQLite (project default) | 249 passed, 3 skipped | **293 passed, 3 skipped** |
 | PostgreSQL 16 (sandbox check, not a project change) | 252 passed | **296 passed** |
@@ -22,7 +22,7 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 
 ## Contents
 
-1. Decisions taken today (and how to reverse them)
+1. Decisions taken this week (and how to reverse them)
 2. Files added and changed
 3. Step 1: a role in use cannot be deleted
 4. Step 2: conditions, and how one is evaluated
@@ -38,11 +38,11 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 
 ---
 
-## 1. Decisions taken today (and how to reverse them)
+## 1. Decisions taken this week (and how to reverse them)
 
 | # | Decision | Why | To reverse |
 |---|---|---|---|
-| 1 | Deleting a role that any transition allows is refused (`ProtectedError`), in code and in the admin | Your go-ahead via the coordinator; Day 7 FIND-01 | Delete `guard_role_in_use` in `workflows/signals.py` and `get_deleted_objects` in `accounts/admin.py` |
+| 1 | Deleting a role that any transition allows is refused (`ProtectedError`), in code and in the admin | Your go-ahead via the coordinator; Week 8 FIND-01 | Delete `guard_role_in_use` in `workflows/signals.py` and `get_deleted_objects` in `accounts/admin.py` |
 | 2 | The **route** is chosen before the role check (report 4.3 checks roles first) | Otherwise a wrong-role user gets "no condition matched" (400) instead of "role not permitted" (403) in a workflow where routes need different roles | Move the role check in `choose_transition()` above the route lines |
 | 3 | Two routes that both fit: 409 `workflow_misconfigured`, never "take the first" (report 4.3 says "first candidate") | "First" depends on row ids, which nobody sees in the admin. Valid definitions can no longer produce two matches (decision 5), so this only fires on rows written around validation | `routes[0]` without the length check |
 | 4 | Creating a request is refused if it lacks a field its workflow's conditions read (an expense without an amount) | Otherwise it is submitted and then stalls at the manager, where no route fits it | Remove the `input_errors` call in `create_request()` |
@@ -56,7 +56,7 @@ In `PROJECT_STATE.md` these are deviations 21 to 26 (decision 1 is number 26).
 
 ## 2. Files added and changed
 
-**Added:** `docs/day08_walkthrough.md`, `docs/day08_bugs.md`. No new Python module, no migration, no new route.
+**Added:** `docs/week09_walkthrough.md`, `docs/week09_bugs.md`. No new Python module, no migration, no new route.
 
 **Changed (application):**
 
@@ -64,7 +64,7 @@ In `PROJECT_STATE.md` these are deviations 21 to 26 (decision 1 is number 26).
 workflows/conditions.py      evaluate_condition(), input_errors(), route_errors(), field_type_errors();
                              condition_errors() also refuses NaN, and text values on amount
 workflows/services.py        choose_transition() + may_take(): one decision for engine and action list;
-                             perform_transition() uses it; NoConditionMatched (400) replaces the Day 3
+                             perform_transition() uses it; NoConditionMatched (400) replaces the Week 4
                              ConditionsNotSupported (501); create_request() checks input_errors();
                              validate_definition() checks routes; transitions_allowing()
 workflows/serializers.py     available_transitions asks services.may_take()
@@ -89,14 +89,14 @@ tests/test_workflow_definition.py  both built-ins valid; route gaps, overlaps, m
 tests/test_workflow_admin.py       the admin's "cannot delete" page for a role in use (8 -> 9)
 tests/test_workflow_models.py      seed_demo creates both workflows (renamed, same count)
 scripts/mutation_check.py          44 -> 50 mutants: engine anchors moved, C1-C8 and R1-R2 added, P13-P16 retired
-docs/PROJECT_STATE.md              Day 8 section; snapshot and deviations refreshed
+docs/PROJECT_STATE.md              Week 9 section; snapshot and deviations refreshed
 ```
 
 ---
 
 ## 3. Step 1: a role in use cannot be deleted
 
-**The problem (Day 7 FIND-01).** `Transition.allowed_roles` is a many-to-many field. When a `Role` is deleted, Django first deletes its rows in the hidden link table, without any signal. So deleting MANAGER silently left "approve" with no role. A pending leave could never be approved, and re-creating MANAGER did not help: the new row has a new id, and the transitions pointed at the old one.
+**The problem (Week 8 FIND-01).** `Transition.allowed_roles` is a many-to-many field. When a `Role` is deleted, Django first deletes its rows in the hidden link table, without any signal. So deleting MANAGER silently left "approve" with no role. A pending leave could never be approved, and re-creating MANAGER did not help: the new row has a new id, and the transitions pointed at the old one.
 
 **The fix, in `workflows/signals.py`:**
 
@@ -131,7 +131,7 @@ sqlite refused: FOREIGN KEY constraint failed
 postgresql refused: update or delete on table "accounts_role" violates foreign key constraint "workflows_transition_role_id_08734bf6_fk_acco...
 ```
 
-**A consequence to know.** A workflow that requests use is locked (Day 3), so its roles cannot be removed from its transitions, and the workflow cannot be deleted while requests point at it. So a role used by a workflow in use is permanent. That is intended: history and the audit trail name it.
+**A consequence to know.** A workflow that requests use is locked (Week 4), so its roles cannot be removed from its transitions, and the workflow cannot be deleted while requests point at it. So a role used by a workflow in use is permanent. That is intended: history and the audit trail name it.
 
 ---
 
@@ -170,7 +170,7 @@ Rules worth knowing, each one a row in `test_evaluate_condition`:
 * **Missing means no.** A request without an amount meets neither `amount <= 50000` nor `amount > 50000`, and not `amount != 0` either. This is "fail closed": no route rather than the wrong route.
 * **A broken condition means no.** If someone writes `{"op": "=>"}` straight into the database, `condition_errors` finds it and the condition is simply false.
 
-`condition_errors()` (Day 2, the validator) also refuses two more things today: `NaN` (the admin's JSON field accepts it, Python's `json` allows it) and text values on `amount` (`amount == "high"` could never hold).
+`condition_errors()` (Week 3, the validator) also refuses two more things this week: `NaN` (the admin's JSON field accepts it, Python's `json` allows it) and text values on `amount` (`amount == "high"` could never hold).
 
 ---
 
@@ -202,15 +202,15 @@ return transition, acting
 
 **Why the route comes first (decision 2).** Report 4.3 checks the user's roles against all candidates, then picks the first route whose condition holds. Imagine a workflow where large amounts need ADMIN to pass on. With the report's order, bob holds a role of *some* candidate (MANAGER, on the small-amount route), passes the role check, then no condition matches for him and he gets 400 "no condition matched". The real answer is 403 "this needs ADMIN". The request's own data decides the route; the user is judged on that route only. `test_the_route_is_chosen_before_the_role_check` pins this with exactly that workflow.
 
-**Simpler than Day 7.** The Day 7 engine kept four dictionaries (roles per candidate, acting roles per candidate, refusal per candidate, permitted list) because several candidates could each be valid for different users. With the route chosen first there is exactly one transition to judge, so those became three lines.
+**Simpler than Week 8.** The Week 8 engine kept four dictionaries (roles per candidate, acting roles per candidate, refusal per candidate, permitted list) because several candidates could each be valid for different users. With the route chosen first there is exactly one transition to judge, so those became three lines.
 
-**The error message is the same on both databases.** It lists the conditions with `json.dumps(..., sort_keys=True)`, because PostgreSQL's `jsonb` does not keep the order of keys (day08_bugs BUG-01).
+**The error message is the same on both databases.** It lists the conditions with `json.dumps(..., sort_keys=True)`, because PostgreSQL's `jsonb` does not keep the order of keys (week09_bugs BUG-01).
 
 ---
 
 ## 6. Step 4: the action list asks the engine
 
-`available_transitions` (the list of actions a caller may take, report 5.4) used to re-implement the engine's rules in `serializers.py`. Two copies of security rules drift apart, which is why Day 7 needed five separate breakages (P12 to P16) just to guard the copy. Now:
+`available_transitions` (the list of actions a caller may take, report 5.4) used to re-implement the engine's rules in `serializers.py`. Two copies of security rules drift apart, which is why Week 8 needed five separate breakages (P12 to P16) just to guard the copy. Now:
 
 ```python
 outgoing = obj.current_state.outgoing.all()        # prefetched by the view: no query per row
@@ -243,7 +243,7 @@ DRAFT --submit--> PENDING_MANAGER --approve [amount <= 50,000]--> APPROVED
 | approve | PENDING_FINANCE | APPROVED | FINANCE | |
 | reject | PENDING_FINANCE | REJECTED | FINANCE | |
 
-`FINANCE_LIMIT = 50000` is a constant only so the description and both conditions agree. In the database the limit is just the number inside two conditions. **To change the limit:** in the admin, "Copy as new workflow" on Expense approval, edit the two conditions on the copy, activate it, deactivate the old one. Claims already in flight keep the old limit (the Day 3 lock). No code change, which is FR7's "configured amount" and NFR6.
+`FINANCE_LIMIT = 50000` is a constant only so the description and both conditions agree. In the database the limit is just the number inside two conditions. **To change the limit:** in the admin, "Copy as new workflow" on Expense approval, edit the two conditions on the copy, activate it, deactivate the old one. Claims already in flight keep the old limit (the Week 4 lock). No code change, which is FR7's "configured amount" and NFR6.
 
 `seed_demo` loops over `BUILT_IN`, so adding the dict there was enough:
 
@@ -253,9 +253,9 @@ seed_demo: created 4 roles, 3 teams, 6 users, 2 workflows (existing rows left in
 
 How the existing rules apply to expenses, without any new code:
 
-* **A manager's own claim** (bob): the MANAGER step escalates to ADMIN (Day 5), and the FINANCE step stays with FINANCE, because bob does not hold FINANCE.
-* **A finance officer's own claim** (frank): his manager approves it; at PENDING_FINANCE he holds FINANCE but "nobody reviews their own request" (Day 4) refuses him. Another FINANCE holder must do it.
-* **FINANCE reaches every team** (`ROLE_SCOPE`, Day 4), as report 3.1 says: "escalated requests from any team".
+* **A manager's own claim** (bob): the MANAGER step escalates to ADMIN (Week 6), and the FINANCE step stays with FINANCE, because bob does not hold FINANCE.
+* **A finance officer's own claim** (frank): his manager approves it; at PENDING_FINANCE he holds FINANCE but "nobody reviews their own request" (Week 5) refuses him. Another FINANCE holder must do it.
+* **FINANCE reaches every team** (`ROLE_SCOPE`, Week 5), as report 3.1 says: "escalated requests from any team".
 
 ---
 
@@ -278,7 +278,7 @@ POST /api/requests/ {"workflow": 2, "title": "Taxi"}
 
 The leave workflow has no conditions, so nothing changes for leave. The rule is derived from data: a workflow that routes on `data.days` would require `days`, as a number, with no code change.
 
-Requests cannot be edited after creation (no PUT/PATCH, Day 3), so checking once at creation is enough. The engine still fails closed if a value is removed by a raw database write.
+Requests cannot be edited after creation (no PUT/PATCH, Week 4), so checking once at creation is enough. The engine still fails closed if a value is removed by a raw database write.
 
 ---
 
@@ -286,7 +286,7 @@ Requests cannot be edited after creation (no PUT/PATCH, Day 3), so checking once
 
 Two checks join `validate_definition()`, which the API, the admin's "Definition problems" box, `seed_demo` and request creation all use.
 
-**Every value needs exactly one route (`route_errors`).** For twins (transitions with one name leaving one state) whose conditions all read the same field, the function probes: every boundary value, the midpoint between two boundaries, and one step beyond each end. Between two boundaries no condition can change its answer, so these few probes cover every possible value. Real output from today:
+**Every value needs exactly one route (`route_errors`).** For twins (transitions with one name leaving one state) whose conditions all read the same field, the function probes: every boundary value, the midpoint between two boundaries, and one step beyond each end. Between two boundaries no condition can change its answer, so these few probes cover every possible value. Real output from this week:
 
 ```
 Transitions named 'approve' leaving PENDING: amount = 50000 fits none of them; every value needs exactly one route.
@@ -337,9 +337,9 @@ Not checked statically: twins reading **different** fields (say `amount > 1000` 
 
 ## 11. Step 9: baseline, live run, code review, re-test
 
-**Baseline (Day 7 code, before any change):** SQLite 249 passed, 3 skipped; PostgreSQL 252 passed.
+**Baseline (Week 8 code, before any change):** SQLite 249 passed, 3 skipped; PostgreSQL 252 passed.
 
-**After the build:** SQLite 293 passed, 3 skipped; PostgreSQL 295 passed, **1 failed** (BUG-01: the error message's key order on PostgreSQL), then 296 passed after the fix. `makemigrations --check`: no changes. ruff: clean except 6 long lines in the Day 2/3 smoke scripts, left untouched.
+**After the build:** SQLite 293 passed, 3 skipped; PostgreSQL 295 passed, **1 failed** (BUG-01: the error message's key order on PostgreSQL), then 296 passed after the fix. `makemigrations --check`: no changes. ruff: clean except 6 long lines in the Week 3/4 smoke scripts, left untouched.
 
 **Live run** on a fresh PostgreSQL database (`migrate`, `seed_demo`, `runserver`, real JWT logins, a throwaway script not shipped):
 
@@ -354,9 +354,9 @@ verify: 200 True 28
 frank's claim offers: {'alice': '404', 'bob': '404', 'frank': [], 'admin': []}
 ```
 
-`scripts/smoke_day5.py` against the same server: "All checks passed." The last line is a finding, not a bug in the code: in the demo data **nobody** can move frank's claim (day08_bugs FIND-01).
+`scripts/smoke_week6.py` against the same server: "All checks passed." The last line is a finding, not a bug in the code: in the demo data **nobody** can move frank's claim (week09_bugs FIND-01).
 
-**Code review.** Today's application code, 8 files, non-blank lines: Day 7 897, after the build 1,113, after the review 1,118 (+3 of them a function list in the `services.py` docstring). What the review changed:
+**Code review.** This week's application code, 8 files, non-blank lines: Week 8 897, after the build 1,113, after the review 1,118 (+3 of them a function list in the `services.py` docstring). What the review changed:
 
 1. `validate_definition()` ran `condition_errors()` twice on every condition (once for messages, once to collect the valid ones). Now once.
 2. The action list called the engine once per **transition**, so twice for "approve" on an expense. Now once per action name.
@@ -381,7 +381,7 @@ What was deliberately **not** shortened: `EXPENSE_APPROVAL` stays one dict per t
 | 4.3 "no condition matched" | `test_an_action_whose_conditions_the_request_misses_is_400` |
 | NFR6 a new workflow needs no code change | the expense workflow POSTed as JSON |
 
-### How to verify Day 8 yourself
+### How to verify Week 9 yourself
 
 PowerShell, from the `FlowGuard` folder, with the venv active. No new packages.
 
@@ -415,23 +415,23 @@ Then, with `python manage.py runserver`, log in at `/admin/` as `admin`, open **
 4. **Route coverage is proven only for twins on one field.** Twins on different fields can overlap or leave gaps; the engine then refuses at run time (409 or 400), after the request has already been submitted.
 5. **Strict types will surprise API clients.** `{"days": "5"}` does not meet `data.days > 3`. Creation refuses it with a clear message, but a client that sends numbers as strings will see refusals it does not expect.
 6. **The limit lives in two conditions, not in one setting.** Changing it means copying the workflow and editing both conditions consistently. `route_errors()` catches an inconsistent pair (a gap or an overlap), but not a consistent pair at the wrong value (`<= 5000` / `> 5000`).
-7. **A refused role deletion briefly writes an audit entry.** The account-audit signal (Day 6) runs before the workflow guard, writes `role.deleted`, and is rolled back when the guard raises. Correct (one transaction), but it takes the chain lock for nothing.
+7. **A refused role deletion briefly writes an audit entry.** The account-audit signal (Week 7) runs before the workflow guard, writes `role.deleted`, and is rolled back when the guard raises. Correct (one transaction), but it takes the chain lock for nothing.
 
 ### Harsh truth
 
-The "done when" was easy to fake. The 501 placeholder plus one `if amount > 50000` in `perform_transition()` would have passed TC09 and TC10 in ten minutes, and the next workflow would have needed another `if`. What makes today's claim true is that the expense workflow runs after being POSTed as plain JSON, and that the same function decides for the engine and for the action list. But the risk that matters in an approval system is not routing, it is **who** approves. Today's routing is correct, and it still lets one person approve a large claim twice (FIND-02). A correct engine does not make a correct control.
+The "done when" was easy to fake. The 501 placeholder plus one `if amount > 50000` in `perform_transition()` would have passed TC09 and TC10 in ten minutes, and the next workflow would have needed another `if`. What makes this week's claim true is that the expense workflow runs after being POSTed as plain JSON, and that the same function decides for the engine and for the action list. But the risk that matters in an approval system is not routing, it is **who** approves. This week's routing is correct, and it still lets one person approve a large claim twice (FIND-02). A correct engine does not make a correct control.
 
 ### Decisions for you
 
 1. **Segregation of duties between the two approval steps (FIND-02).** Recommended: in `refusal()`, refuse a user who has already moved the same request past the draft stage ("nobody reviews the same request twice"). It is general, about 3 lines, and blocks fiona's double approval. Cost: a future workflow that sends a request back for changes could not be reviewed again by the same manager.
 2. **Complete the demo organisation (FIND-01).** Recommended: add a Finance-team manager to `seed_demo` (fiona, MANAGER + FINANCE, as in the tests) and a second FINANCE holder, so every demo user's claim can be completed. Changes the seed's user count from 6.
 3. **Freeze the names of the four built-in roles** (point 3). Recommended: refuse renaming EMPLOYEE, MANAGER, FINANCE and ADMIN, the same way deletion is refused.
-4. Unchanged from Day 7: external anchor for `last_hash` (Day 10), keyed hash (HMAC), request reconciliation (Day 11), one run of a mechanical mutation tool (Day 11).
+4. Unchanged from Week 8: external anchor for `last_hash` (Week 11), keyed hash (HMAC), request reconciliation (Week 12), one run of a mechanical mutation tool (Week 12).
 
 ---
 
-## What Day 9 builds on
+## What Week 10 builds on
 
-Day 9 in the plan: PostgreSQL, API documentation, filtering. Everything ran on PostgreSQL 16 today in the sandbox (296 passed, including the race tests that skip on SQLite). The route table in `test_permissions.py` will force an access rule onto any new route (Swagger UI, schema). Filtering `/api/requests/` must keep `visible_requests()` as the base queryset, or the 404 rules break.
+Week 10 in the plan (the SDLC report's Day 9): PostgreSQL, API documentation, filtering. Everything ran on PostgreSQL 16 this week in the sandbox (296 passed, including the race tests that skip on SQLite). The route table in `test_permissions.py` will force an access rule onto any new route (Swagger UI, schema). Filtering `/api/requests/` must keep `visible_requests()` as the base queryset, or the 404 rules break.
 
-Day 9 starts only when you say **continue for day 9**.
+Week 10 starts only when you say **continue for week 10**.

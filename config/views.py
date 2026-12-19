@@ -1,4 +1,4 @@
-"""The demo client (Day 11; SDLC report 5.2 and 7): frontend/index.html,
+"""The demo client (Week 12; SDLC report 5.2 and 7): frontend/index.html,
 served at the site root.
 
 The page's script and style are inline (report 5.1: a single file), so the

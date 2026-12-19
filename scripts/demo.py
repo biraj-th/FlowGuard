@@ -1,5 +1,5 @@
 """
-FlowGuard demonstration (Day 11; SDLC report 3.4 and 6.2): the whole story in
+FlowGuard demonstration (Week 12; SDLC report 3.4 and 6.2): the whole story in
 one run against a running server, one PASS/FAIL line per claim.
 
     docker compose up -d --build           # or: python manage.py runserver

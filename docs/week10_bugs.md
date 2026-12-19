@@ -1,24 +1,24 @@
-# FlowGuard Day 9 bug and error log
+# FlowGuard Week 10 bug and error log
 
-Every error, warning and problem met while building, testing and reviewing Day 9, with its cause and fix. Outputs are the real ones from 13 Dec 2026. Where the exact text of a message was not kept, the entry says so and describes it instead of quoting it.
+Every error, warning and problem met while building, testing and reviewing Week 10, with its cause and fix. Outputs are the real ones from 13 Dec 2026. Where the exact text of a message was not kept, the entry says so and describes it instead of quoting it.
 
 ## Summary
 
 | Kind | Count | Open |
 |---|---|---|
-| Bugs in today's code | 4 (BUG-01 to 04): 1 found while building, 3 in the review | 0 |
+| Bugs in this week's code | 4 (BUG-01 to 04): 1 found while building, 3 in the review | 0 |
 | Expected breaks (tests and scripts that had to follow the new behaviour) | 5 (BREAK-01 to 05) | 0 |
 | Warnings from the schema generator | 5 (GEN-01 to 05) | 0 (`--fail-on-warn` now guards it) |
 | Gaps in my own tests, found while writing the new mutants | 4 (GAP-01 to 04) | 0 |
 | Mistakes in throwaway checks (not project code) | 2 (SCRATCH-01, 02) | 0 |
-| Lint (ruff) | 6 in today's files | 0 (6 old ones in the Day 2/3 smoke scripts left alone) |
+| Lint (ruff) | 6 in this week's files | 0 (6 old ones in the Week 3/4 smoke scripts left alone) |
 | Environment (not project bugs) | 2 (ENV-01, 02) | 0 |
-| Findings about the application, not fixed today | 3 (FIND-01 to 03) | 3, decisions for you |
+| Findings about the application, not fixed this week | 3 (FIND-01 to 03) | 3, decisions for you |
 | Latent issues | 8 | 8 |
 
 ---
 
-## A. Bugs in today's code
+## A. Bugs in this week's code
 
 ### BUG-01: the date filters accepted US-order dates
 
@@ -90,7 +90,7 @@ assert (4, 3, 8) == (4, 3, 6)
 
 ### BREAK-02: the action table's KNOWN GAP cell changed
 
-In frank's claim at PENDING_FINANCE, fiona's cell had been "APPROVED, marked KNOWN GAP" since Day 8. With rule A it became 403 `OBJECT`, as intended. grace was added as an actor in every situation, and frank's reviewer at PENDING_FINANCE became grace.
+In frank's claim at PENDING_FINANCE, fiona's cell had been "APPROVED, marked KNOWN GAP" since Week 9. With rule A it became 403 `OBJECT`, as intended. grace was added as an actor in every situation, and frank's reviewer at PENDING_FINANCE became grace.
 
 ### BREAK-03: query counts went up by one, twice
 
@@ -98,11 +98,11 @@ In frank's claim at PENDING_FINANCE, fiona's cell had been "APPROVED, marked KNO
 
 ### BREAK-04: pagination broke every test and script that read a list
 
-Tests that did `len(response.data)` or iterated over a list got the 4 keys of the page object (`count`, `next`, `previous`, `results`) or a `TypeError`. The exact messages were not kept. The audit tests that read the whole chain got only the first 20 entries. Fixes: `response.data["results"]` everywhere, and `?page_size=100` where a test reads the whole chain. The same change in `smoke_day2.py` to `smoke_day5.py` and `tamper_demo.py`. `smoke_day5.py` follows the `next` links instead, so it works whatever the chain's length.
+Tests that did `len(response.data)` or iterated over a list got the 4 keys of the page object (`count`, `next`, `previous`, `results`) or a `TypeError`. The exact messages were not kept. The audit tests that read the whole chain got only the first 20 entries. Fixes: `response.data["results"]` everywhere, and `?page_size=100` where a test reads the whole chain. The same change in `smoke_week3.py` to `smoke_week6.py` and `tamper_demo.py`. `smoke_week6.py` follows the `next` links instead, so it works whatever the chain's length.
 
 ### BREAK-05: the route table found two new routes
 
-`test_every_api_route_has_an_access_rule` (Day 7) failed: `/api/schema/` and `/api/docs/` were served but had no row in `ROUTES`. That is the test doing its job. Both got a row: 200 for anonymous and for every user.
+`test_every_api_route_has_an_access_rule` (Week 8) failed: `/api/schema/` and `/api/docs/` were served but had no row in `ROUTES`. That is the test doing its job. Both got a row: 200 for anonymous and for every user.
 
 ---
 
@@ -140,7 +140,7 @@ Writing each new mutant meant asking which test would catch it. For three of the
 |---|---|---|
 | GAP-01 | The seed test checked only bob's roles: fiona without MANAGER (F4) would have passed | it now checks bob, fiona and grace |
 | GAP-02 | Nothing tested `DATABASE=postgres` (a typo) falling back to SQLite (O3) | `test_an_unknown_database_setting_stops_the_project` (a subprocess) |
-| GAP-03 | The docs test only looked for the substring `swagger-ui-dist/swagger-ui-bundle.js`. Today's CDN default (`.../swagger-ui-dist@latest/...`) would still have failed it, but a CDN that mirrors the plain path would pass (O2) | every `src`/`href` on the page must start with `/static/` |
+| GAP-03 | The docs test only looked for the substring `swagger-ui-dist/swagger-ui-bundle.js`. This week's CDN default (`.../swagger-ui-dist@latest/...`) would still have failed it, but a CDN that mirrors the plain path would pass (O2) | every `src`/`href` on the page must start with `/static/` |
 | GAP-04 | The history schema (O5) and the refusal codes (O4) were untested | `test_schema_describes_what_the_api_does` |
 
 The four-eyes rule under concurrency was also untested; `test_a_double_click_cannot_take_two_steps` covers it (PostgreSQL only, checked by hand against a stale-history variant of the engine).
@@ -169,7 +169,7 @@ The same script then ran on the default database `flowguard`, which the sandbox 
 | `workflows/views.py` (review) | E501 | `cls` → `c` in a one-line comprehension |
 | `scripts/mutation_check.py` | E501 | the O1 replacement split over two lines |
 
-Left alone, as on every day since Day 3: 6 E501 in `scripts/smoke_day2.py` (1) and `smoke_day3.py` (5).
+Left alone, as on every week since Week 4: 6 E501 in `scripts/smoke_week3.py` (1) and `smoke_week4.py` (5).
 
 ---
 
@@ -185,11 +185,11 @@ Not hit, but designed around: since PostgreSQL is now the default, four parallel
 
 ---
 
-## H. Findings about the application (not fixed today; decisions for you)
+## H. Findings about the application (not fixed this week; decisions for you)
 
 ### FIND-01: Swagger UI needs static files served in production
 
-With `DEBUG=True`, `runserver` serves `/static/`. With `DEBUG=False` (Docker, Day 10) nothing does, and `/api/docs/` becomes a blank page: the HTML loads, its JavaScript does not. Recommended for Day 10: WhiteNoise and `collectstatic` in the image.
+With `DEBUG=True`, `runserver` serves `/static/`. With `DEBUG=False` (Docker, Week 11) nothing does, and `/api/docs/` becomes a blank page: the HTML loads, its JavaScript does not. Recommended for Week 11: WhiteNoise and `collectstatic` in the image.
 
 ### FIND-02: the schema is public
 
@@ -197,7 +197,7 @@ With `DEBUG=True`, `runserver` serves `/static/`. With `DEBUG=False` (Docker, Da
 
 ### FIND-03: the four-eyes rule rules out "send back" loops
 
-A reviewer who sends a request back could not review it again. No workflow has a loop today. If one is added, the rule must be redefined (for example: not two consecutive review steps).
+A reviewer who sends a request back could not review it again. No workflow has a loop this week. If one is added, the rule must be redefined (for example: not two consecutive review steps).
 
 ---
 
@@ -206,12 +206,12 @@ A reviewer who sends a request back could not review it again. No workflow has a
 1. **Page drift:** page-number pagination over a newest-first list repeats or skips a row when requests are created or deleted between two page reads. Cursor pagination would fix it.
 2. **`COUNT(*)` per page:** grows with the number of visible requests.
 3. **Date filters are not index-friendly:** `created_at::date` is computed per row; `created_at` has no index.
-4. **Connections:** `CONN_MAX_AGE=60` means one open connection per worker thread; size gunicorn against PostgreSQL's `max_connections` (100 by default) on Day 10.
+4. **Connections:** `CONN_MAX_AGE=60` means one open connection per worker thread; size gunicorn against PostgreSQL's `max_connections` (100 by default) in Week 11.
 5. **Rename guard only in `save()`:** `QuerySet.update()` or raw SQL bypass it.
-6. **The tests' `org` fixture has no fiona or grace:** tests add them where needed. Fine today; easy to forget.
-7. **The database user needs CREATEDB** for the tests. In production the application user should not have it; Day 10's Compose file should separate them or document it.
-8. **Breaking list format, no API version:** any client written before Day 9 iterates over the page object's keys. Acceptable before a first release only.
+6. **The tests' `org` fixture has no fiona or grace:** tests add them where needed. Fine this week; easy to forget.
+7. **The database user needs CREATEDB** for the tests. In production the application user should not have it; Week 11's Compose file should separate them or document it.
+8. **Breaking list format, no API version:** any client written before Week 10 iterates over the page object's keys. Acceptable before a first release only.
 
 ### Carried over
 
-External anchor for `last_hash` (Day 10); keyed hash (HMAC); request reconciliation (Day 11); route coverage proven only for twins on one field; strict typing of `data.<key>` values (Day 8).
+External anchor for `last_hash` (Week 11); keyed hash (HMAC); request reconciliation (Week 12); route coverage proven only for twins on one field; strict typing of `data.<key>` values (Week 9).

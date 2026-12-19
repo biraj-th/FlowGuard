@@ -1,4 +1,4 @@
-"""Day 2: database constraints, model validation and the services."""
+"""Week 3: database constraints, model validation and the services."""
 
 from decimal import Decimal
 
@@ -58,7 +58,7 @@ def test_database_refuses_a_second_initial_state(leave_workflow):
 
 def test_database_refuses_initial_and_final_state(db):
     # A bare workflow with no states, so the ONLY rule this row can break is
-    # the check constraint (see DAY2_BUGS.md, BUG-04).
+    # the check constraint (see week03_bugs.md, BUG-04).
     bare = Workflow.objects.create(name="Bare")
 
     with pytest.raises(IntegrityError, match="state_not_both_initial_and_final"), transaction.atomic():
@@ -201,7 +201,7 @@ def test_lost_race_on_workflow_name_is_a_clean_error(leave_workflow, leave_defin
     assert Workflow.objects.filter(name="Leave approval").count() == 1
 
 
-# --- Day 3: workflow lock ------------------------------------------------------
+# --- Week 4: workflow lock ------------------------------------------------------
 
 
 @pytest.fixture
@@ -234,7 +234,7 @@ def test_unused_workflow_can_still_be_edited(leave_workflow):
 def test_locked_workflow_refuses_structural_changes(locked_workflow, edit):
     # The savepoint matters: delete() and m2m changes raise from INSIDE
     # Django's own atomic block, which poisons any outer transaction
-    # (here, the test's). See day03_bugs.md BUG-03.
+    # (here, the test's). See week04_bugs.md BUG-03.
     with pytest.raises(WorkflowLockedError), transaction.atomic():
         edit(locked_workflow)
     assert workflow_problems(locked_workflow) == []  # nothing changed

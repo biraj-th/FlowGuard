@@ -1,11 +1,11 @@
 """
 Identity models: Team, Role and the custom User.
 
-Design notes (see docs/DAY1_WALKTHROUGH.md for the full reasoning):
+Design notes (see docs/week02_walkthrough.md for the full reasoning):
 
 * The custom User exists before the first migration. Swapping the user model
   after tables exist is one of the most painful migrations in Django.
-* Role is its own model, not a Django Group. Transitions (Day 2) will point at
+* Role is its own model, not a Django Group. Transitions (Week 3) will point at
   roles directly through Transition.allowed_roles.
 * Role.name is a validated code (e.g. "MANAGER"), NOT a hard-coded choices
   list. A choices list would force a code change and a migration every time a
@@ -14,8 +14,8 @@ Design notes (see docs/DAY1_WALKTHROUGH.md for the full reasoning):
   RoleName as constants for code and seed data.
 * Deleting a Team sets User.team to NULL instead of deleting users, so
   approval history survives re-organisations.
-* Changes to all three are audited (Day 6, accounts/signals.py).
-* The four built-in roles cannot be renamed (Day 9): code gives them meaning
+* Changes to all three are audited (Week 7, accounts/signals.py).
+* The four built-in roles cannot be renamed (Week 10): code gives them meaning
   by name (workflows/permissions.py ROLE_SCOPE and ESCALATE_TO, seed_demo).
 """
 
@@ -82,7 +82,7 @@ class Role(SavedInTransaction, models.Model):
     def save(self, *args, **kwargs):
         """Renaming MANAGER would keep its transitions (they follow the row)
         but drop its team scope and escalation, which are keyed by name, and
-        strand requests (day08 LATENT-01). The admin shows the name read-only."""
+        strand requests (week09 LATENT-01). The admin shows the name read-only."""
         if self.pk is not None:
             stored = Role.objects.filter(pk=self.pk).values_list("name", flat=True).first()
             if stored in RoleName.ALL and stored != self.name:

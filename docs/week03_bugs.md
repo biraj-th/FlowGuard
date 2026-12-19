@@ -1,6 +1,6 @@
-# FlowGuard Day 2 bug and error log
+# FlowGuard Week 3 bug and error log
 
-Every error, failure or surprise during Day 2, with the real output where one exists, the root cause and the fix. Nothing is invented. Items found by **reading the code** (no failing run) are labelled that way, and so are items **reproduced on purpose**.
+Every error, failure or surprise during Week 3, with the real output where one exists, the root cause and the fix. Nothing is invented. Items found by **reading the code** (no failing run) are labelled that way, and so are items **reproduced on purpose**.
 
 ## Summary
 
@@ -15,9 +15,9 @@ Every error, failure or surprise during Day 2, with the real output where one ex
 | TRAP-02 | Reproduced on purpose (mutation M4) | Django `ValidationError` inside DRF → 500 | Prevented by conversion |
 | TRAP-03 | Explained, **not** reproduced | Per-request state stored on a `ModelAdmin` | Avoided by design |
 | NOTE-01 | Looks like an error, is not | Traceback printed for an expected 403 | No action |
-| LATENT-01..05 | Design weaknesses | See the walkthrough's review section | Open, with target day |
+| LATENT-01..05 | Design weaknesses | See the walkthrough's review section | Open, with target week |
 
-**Honest note:** the first full run of the Day 2 suite was green (82 passed). As on Day 1, a suite that has never failed proves little. BUG-01 and BUG-02 were found by reviewing the tests **after** that green run, and both are cases where green did not mean what it seemed to mean.
+**Honest note:** the first full run of the Week 3 suite was green (82 passed). As in Week 2, a suite that has never failed proves little. BUG-01 and BUG-02 were found by reviewing the tests **after** that green run, and both are cases where green did not mean what it seemed to mean.
 
 ---
 
@@ -44,7 +44,7 @@ def test_database_refuses_initial_and_final_state(leave_workflow):
 IntegrityError: CHECK constraint failed: state_not_both_initial_and_final
 ```
 
-So on SQLite it happened to test the right rule. Which constraint a database reports first is not guaranteed. On PostgreSQL (Day 9) the unique index could fire first, and the test would stay green even if the check constraint were deleted.
+So on SQLite it happened to test the right rule. Which constraint a database reports first is not guaranteed. On PostgreSQL (Week 10) the unique index could fire first, and the test would stay green even if the check constraint were deleted.
 
 **Fix:**
 
@@ -189,18 +189,18 @@ That is the intended result: `RequestAdmin.has_add_permission()` returns `False`
 
 ---
 
-## D. Latent issues (not failing today)
+## D. Latent issues (not failing this week)
 
-Full reasoning is in `DAY2_WALKTHROUGH.md`, "Where this design will fail".
+Full reasoning is in `week03_walkthrough.md`, "Where this design will fail".
 
 | ID | Issue | Fix by |
 |---|---|---|
-| LATENT-01 | Admin can edit or delete transitions of a workflow with requests in flight; those requests can be stranded or judged by new rules | Before Day 3: freeze structure once requests exist |
-| LATENT-02 | `Transition.workflow` vs `from_state.workflow`, and request state vs request workflow, agree only by Python validation | Day 3: engine looks transitions up by `from_state`, never by `Transition.workflow` |
-| LATENT-03 | Model named `Request` will sit next to DRF's `request` in every view | Decide before Day 3; renaming gets expensive after Day 5's audit log |
-| LATENT-04 | Twin conditions cannot express an "else"; `amount = null` matches neither `<=` nor `>` | Day 8: allow one unconditional fallback and define null handling |
-| LATENT-05 | Who may create a request is not data-driven yet | Day 3: derive from the initial state's transition roles |
+| LATENT-01 | Admin can edit or delete transitions of a workflow with requests in flight; those requests can be stranded or judged by new rules | Before Week 4: freeze structure once requests exist |
+| LATENT-02 | `Transition.workflow` vs `from_state.workflow`, and request state vs request workflow, agree only by Python validation | Week 4: engine looks transitions up by `from_state`, never by `Transition.workflow` |
+| LATENT-03 | Model named `Request` will sit next to DRF's `request` in every view | Decide before Week 4; renaming gets expensive after Week 6's audit log |
+| LATENT-04 | Twin conditions cannot express an "else"; `amount = null` matches neither `<=` nor `>` | Week 9: allow one unconditional fallback and define null handling |
+| LATENT-05 | Who may create a request is not data-driven yet | Week 4: derive from the initial state's transition roles |
 
-### Still open from Day 1
+### Still open from Week 2
 
-LATENT-02 of Day 1 (self-approval) is unchanged and due on Day 4. Day 1 review item 3 (the three permission systems) is **closed**: the API now trusts only the ADMIN role, and a test proves `is_staff` alone gets 403.
+LATENT-02 of Week 2 (self-approval) is unchanged and due in Week 5. Week 2 review item 3 (the three permission systems) is **closed**: the API now trusts only the ADMIN role, and a test proves `is_staff` alone gets 403.

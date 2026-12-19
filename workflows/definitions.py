@@ -11,7 +11,7 @@ Leave approval (SDLC report, section 4.3):
                          |
                          +----reject-----> REJECTED
 
-Expense approval (report 3.4 and 4.3; FR7), Day 8. The two "approve" routes
+Expense approval (report 3.4 and 4.3; FR7), Week 9. The two "approve" routes
 from PENDING_MANAGER are told apart by their conditions; the limit is data,
 so changing it means copying the workflow, not changing code:
 

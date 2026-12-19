@@ -1,6 +1,6 @@
 """Role-based DRF permission classes.
 
-Decision recorded on Day 2 (Day 1 review, item 3): for the API, the ADMIN
+Decision recorded in Week 3 (Week 2 review, item 3): for the API, the ADMIN
 *role* is the single source of truth for "is an administrator". Django's
 is_staff / is_superuser only control access to the /admin/ site.
 """
@@ -11,7 +11,7 @@ from .models import RoleName
 
 
 class IsAdminRole(BasePermission):
-    """Only ADMIN-role users, for reading and writing alike (audit trail, Day 5)."""
+    """Only ADMIN-role users, for reading and writing alike (audit trail, Week 6)."""
 
     message = "Only users with the ADMIN role can do this."
 

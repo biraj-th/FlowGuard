@@ -1,5 +1,5 @@
 """
-Admin site for workflows (Day 2 "done when": the admin can define a
+Admin site for workflows (Week 3 "done when": the admin can define a
 leave-approval workflow).
 
 How an admin defines a workflow here:
@@ -11,10 +11,10 @@ How an admin defines a workflow here:
      workflow unusable (unreachable state, dead end, ...). Empty = usable.
 
 Requests are read-only here. A request's state must only change through the
-transition engine (Day 3). An editable current_state field in the admin
+transition engine (Week 4). An editable current_state field in the admin
 would be a back door around every permission rule.
 
-Day 3: once any request uses a workflow, its states and transitions become
+Week 4: once any request uses a workflow, its states and transitions become
 read-only here (and are guarded by signals.py everywhere else). The
 "Copy as new workflow" action makes an editable copy.
 """
@@ -33,7 +33,7 @@ from .services import (
 
 
 class LockAwareInline(admin.TabularInline):
-    """Read-only once the parent workflow has requests (Day 3 lock)."""
+    """Read-only once the parent workflow has requests (Week 4 lock)."""
 
     def _editable(self, workflow) -> bool:
         if workflow is None:
@@ -105,7 +105,7 @@ class TransitionInline(LockAwareInline):
 @admin.register(Workflow)
 class WorkflowAdmin(admin.ModelAdmin):
     # No "usable" column here: computing workflow_problems() per row cost
-    # 5 queries per workflow (see DAY2_BUGS.md). It is shown on the change page.
+    # 5 queries per workflow (see week03_bugs.md). It is shown on the change page.
     list_display = ("name", "is_active", "state_count", "transition_count", "created_at")
     list_filter = ("is_active",)
     search_fields = ("name",)
@@ -167,7 +167,7 @@ class WorkflowAdmin(admin.ModelAdmin):
 
 
 class RequestHistoryInline(admin.TabularInline):
-    """Read-only: only the transition engine writes history (Day 4)."""
+    """Read-only: only the transition engine writes history (Week 5)."""
 
     model = RequestHistory
     fields = readonly_fields = ("timestamp", "transition", "actor", "from_state", "to_state", "comment")
@@ -194,4 +194,4 @@ class RequestAdmin(admin.ModelAdmin):
         return False  # requests are created through the service/API only
 
     def has_delete_permission(self, request, obj=None):
-        return False  # history must survive; Day 5's audit log depends on it
+        return False  # history must survive; Week 6's audit log depends on it

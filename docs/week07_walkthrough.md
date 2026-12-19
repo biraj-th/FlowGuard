@@ -1,4 +1,4 @@
-# FlowGuard Day 6 walkthrough: account auditing, chain verification and the tamper demo
+# FlowGuard Week 7 walkthrough: account auditing, chain verification and the tamper demo
 
 **Done when (from the plan):** editing a database row makes verification report the broken link.
 
@@ -6,7 +6,7 @@
 
 - `GET /api/audit/verify/` (ADMIN only) recomputes the whole chain and names the **first** broken entry and why: `hash_mismatch` (an entry was edited), `prev_hash_mismatch` (it no longer points at the entry before), or `sequence_gap` (entries were deleted or renumbered).
 - A live demonstration edits and deletes audit rows **directly in the database**, bypassing Django, on SQLite and on PostgreSQL. Every attack was reported at the right entry, and the chain was put back exactly as it was.
-- First step, as recommended on Day 5: **user, team and role changes are now audited**, including who made the change in the admin site. Emails and passwords are recorded only as "changed", never their values.
+- First step, as recommended in Week 6: **user, team and role changes are now audited**, including who made the change in the admin site. Emails and passwords are recorded only as "changed", never their values.
 - `python manage.py verify_audit_chain` runs the same check from the command line and exits with status 1 when the chain is broken, so a scheduled job can raise the alarm.
 
 **Test results on the final, shortened code:**
@@ -16,11 +16,11 @@
 | SQLite (project default) | **269 passed**, 3 skipped (PostgreSQL-only concurrency tests) |
 | PostgreSQL 16 (sandbox check, not a project change) | **272 passed** |
 
-Day 5 ended at 223 tests; Day 6 ends at 272 (49 more: 28 in `tests/test_tamper.py`, 21 in `tests/test_audit_accounts.py`). The report's TC12, TC13 and TC14 are covered.
+Week 6 ended at 223 tests; Week 7 ends at 272 (49 more: 28 in `tests/test_tamper.py`, 21 in `tests/test_audit_accounts.py`). The report's TC12, TC13 and TC14 are covered.
 
-All 19 deliberate breakages (mutations) were caught. On a fresh database, the Day 1 to 5 smoke scripts passed 59 of 59 checks and the tamper demo 8 of 8, with no server errors. The clean-room rebuild (fresh venv, `requirements.txt` only) gives the same 269/3.
+All 19 deliberate breakages (mutations) were caught. On a fresh database, the Week 2 to 5 smoke scripts passed 59 of 59 checks and the tamper demo 8 of 8, with no server errors. The clean-room rebuild (fresh venv, `requirements.txt` only) gives the same 269/3.
 
-**Code review result, honestly:** the review did **not** shorten today's code. Application lines added went from **183 to 188 (+3%)**, net 172 to 177. The review's value was elsewhere: it removed a wasted query at **every** admin sign-in, found that the log recorded role removals that never happened, removed a line a mutation proved useless, and found a rule no test covered.
+**Code review result, honestly:** the review did **not** shorten this week's code. Application lines added went from **183 to 188 (+3%)**, net 172 to 177. The review's value was elsewhere: it removed a wasted query at **every** admin sign-in, found that the log recorded role removals that never happened, removed a line a mutation proved useless, and found a rule no test covered.
 
 **The finding that matters most:** the chain works exactly as designed, and the demo shows two things it **cannot** see: deleting the newest entries, and changing a request directly in its own table. Both are pinned by tests or the demo so nobody overclaims (Step 7).
 
@@ -30,7 +30,7 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 
 ## Contents
 
-1. [Decisions taken today (and how to reverse them)](#1-decisions-taken-today-and-how-to-reverse-them)
+1. [Decisions taken this week (and how to reverse them)](#1-decisions-taken-this-week-and-how-to-reverse-them)
 2. [Files added and changed](#2-files-added-and-changed)
 3. [Step 1: auditing users, teams and roles](#step-1-auditing-users-teams-and-roles)
 4. [Step 2: who did it, and saving in a transaction](#step-2-who-did-it-and-saving-in-a-transaction)
@@ -41,17 +41,17 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 9. [Step 7: what the chain cannot see](#step-7-what-the-chain-cannot-see)
 10. [Step 8: code review](#step-8-code-review)
 11. [Step 9: re-test, mutations, clean-room](#step-9-re-test-mutations-clean-room)
-12. [How to verify Day 6 yourself](#how-to-verify-day-6-yourself)
+12. [How to verify Week 7 yourself](#how-to-verify-week-7-yourself)
 13. [Where this design will fail (tech-lead review)](#where-this-design-will-fail-tech-lead-review)
-14. [What Day 7 builds on](#what-day-7-builds-on)
+14. [What Week 8 builds on](#what-week-8-builds-on)
 
 ---
 
-## 1. Decisions taken today (and how to reverse them)
+## 1. Decisions taken this week (and how to reverse them)
 
 | # | Decision | Why | To reverse |
 |---|---|---|---|
-| D1 | **Users, teams and roles are audited**, plus a user's Django groups and permissions | Day 5's top gap. FR8: "every creation of a key record". Groups and permissions decide what a staff user may do in the admin site. | Remove `accounts/signals.py` and the line in `accounts/apps.py` |
+| D1 | **Users, teams and roles are audited**, plus a user's Django groups and permissions | Week 6's top gap. FR8: "every creation of a key record". Groups and permissions decide what a staff user may do in the admin site. | Remove `accounts/signals.py` and the line in `accounts/apps.py` |
 | D2 | **Signals, not calls in the admin** | These records change from the admin site, `seed_demo`, `createsuperuser` and the shell. One place covers all of them. | Not recommended |
 | D3 | **Email and password: only "changed"**, never the value | An append-only log can never forget. A password hash in an audit log is an offline-cracking target. | Remove the name from `SECRET` |
 | D4 | **The person acting comes from the web request** (middleware), and is empty outside one | Signals do not see the request. | Remove the middleware; every account entry then has no actor |
@@ -75,7 +75,7 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 | `tests/test_audit_accounts.py` | 21 tests |
 | `tests/test_tamper.py` | 28 tests (TC12, TC13, TC14) |
 | `scripts/tamper_demo.py` | The live demonstration |
-| `docs/day06_walkthrough.md`, `docs/day06_bugs.md` | Today's docs |
+| `docs/week07_walkthrough.md`, `docs/week07_bugs.md` | This week's docs |
 
 **Changed**
 
@@ -89,8 +89,8 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 | `config/settings.py` | Middleware registered |
 | `tests/test_audit.py` | 5 tests adjusted for account entries (CHANGE-01) |
 | `tests/test_auth.py` | The throttle test pins its own rate (BUG-05) |
-| `scripts/smoke_day5.py` | Entry 1 may now be `role.created` |
-| `docs/PROJECT_STATE.md` | Day 6 section; snapshot, routes and deviations refreshed |
+| `scripts/smoke_week6.py` | Entry 1 may now be `role.created` |
+| `docs/PROJECT_STATE.md` | Week 7 section; snapshot, routes and deviations refreshed |
 
 **Migrations added:** none. `makemigrations --check`: `No changes detected`.
 
@@ -221,7 +221,7 @@ def audit_actor_middleware(get_response):
 Middleware runs around every request. It keeps the request in a **context variable**: a value private to the request being handled, so two requests at once never see each other's user. The signal handlers ask `current_actor()`.
 
 - The **request** is stored, not the user, so the user is read when the entry is written. That also works for API calls, where DRF identifies the JWT user only inside the view.
-- Outside a request (`seed_demo`, `createsuperuser`, the shell) the actor is empty, like Day 5's system entries.
+- Outside a request (`seed_demo`, `createsuperuser`, the shell) the actor is empty, like Week 6's system entries.
 - `finally: reset` guarantees one request's user never leaks into the next one handled by the same worker.
 
 Registered in `config/settings.py` right after `AuthenticationMiddleware`, which provides `request.user`.
@@ -239,7 +239,7 @@ class Role(SavedInTransaction, models.Model): ...
 class User(SavedInTransaction, AbstractUser): ...
 ```
 
-Day 5's `write_entry()` refuses to run outside a transaction (NFR4: the change and its entry are stored together or not at all). The admin's add, change and delete pages run in one; `createsuperuser`, `changepassword`, the admin's **password** page and the shell do not. Wrapping `save()` closes that gap everywhere:
+Week 6's `write_entry()` refuses to run outside a transaction (NFR4: the change and its entry are stored together or not at all). The admin's add, change and delete pages run in one; `createsuperuser`, `changepassword`, the admin's **password** page and the shell do not. Wrapping `save()` closes that gap everywhere:
 
 - **Already inside a transaction?** `savepoint=False` adds nothing: no extra queries, the same behaviour as Django's own `save()`.
 - **Outside one?** It opens one, so the user row and its audit entry commit together.
@@ -303,7 +303,7 @@ Why each line of the loop is there:
 - **`checked`** is how many entries were verified before the break: entries 1 to `checked` are intact.
 - **`last_hash`** is the hash of the newest entry: the value to write down somewhere else (Step 7).
 
-**One query** for the whole chain, tested. Measured speed (`day06_bugs.md`, section D): about **15 microseconds per entry** on both databases, 1.4 seconds for 100,000 entries.
+**One query** for the whole chain, tested. Measured speed (`week07_bugs.md`, section D): about **15 microseconds per entry** on both databases, 1.4 seconds for 100,000 entries.
 
 ---
 
@@ -321,7 +321,7 @@ class AuditEntryViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(verify_chain())
 ```
 
-- `@action(detail=False)` adds `GET /api/audit/verify/` to Day 5's viewset. It inherits `IsAdminRole`: others get 403, no token 401. POST is 405.
+- `@action(detail=False)` adds `GET /api/audit/verify/` to Week 6's viewset. It inherits `IsAdminRole`: others get 403, no token 401. POST is 405.
 - DRF's router matches `verify` **before** the entry route `/api/audit/{sequence}/`, so it is never mistaken for an entry. Any other word there is 404, not 500 (tested; REVIEW-04).
 
 Response shapes, with the values from the final live run:
@@ -348,9 +348,9 @@ When broken it raises `CommandError`, which prints the reason and exits with sta
 
 ## Step 5: tests (baseline)
 
-**Starting point:** Day 5's suite, unchanged: `220 passed, 3 skipped` (SQLite), `223 passed` (PostgreSQL).
+**Starting point:** Week 6's suite, unchanged: `220 passed, 3 skipped` (SQLite), `223 passed` (PostgreSQL).
 
-**After the account signals:** 3 Day 5 tests failed on SQLite and 2 more on PostgreSQL, as expected, because the `org` fixture's accounts now come first in the chain (CHANGE-01). Adjusted.
+**After the account signals:** 3 Week 6 tests failed on SQLite and 2 more on PostgreSQL, as expected, because the `org` fixture's accounts now come first in the chain (CHANGE-01). Adjusted.
 
 **Baseline after building:** `267 passed, 3 skipped` (SQLite), `270 passed` (PostgreSQL).
 
@@ -387,7 +387,7 @@ When broken it raises `CommandError`, which prints the reason and exits with sta
 
 **File:** `scripts/tamper_demo.py`. It plays an attacker with database access: it changes audit rows with SQL **while the server is running**, then asks the server's endpoint what it sees. Each change is put back, and the last check proves the chain ended exactly as it started.
 
-Final run on a fresh SQLite database, after the Day 1 to 5 smoke scripts:
+Final run on a fresh SQLite database, after the Week 2 to 5 smoke scripts:
 
 ```
 [PASS] the chain verifies before we touch it (TC12)  (valid, 42 entries)
@@ -419,7 +419,7 @@ Safety: it refuses to run unless `DEBUG` is on (`Refusing to run: DEBUG is off.`
 
 ## Step 7: what the chain cannot see
 
-These are not bugs in today's code; they are limits of the design the report chose (4.4, 8.1). Two tests and two demo lines pin them so that nobody, including an examiner, is told more than is true.
+These are not bugs in this week's code; they are limits of the design the report chose (4.4, 8.1). Two tests and two demo lines pin them so that nobody, including an examiner, is told more than is true.
 
 1. **Deleting the newest entries.** Each entry vouches for the one before it, so the last entry has nobody vouching for it. Delete it and the chain is shorter but valid. Only someone who wrote down the old `last_hash` notices.
 2. **A rewrite from any point onwards.** The hash has no secret in it. Anyone who can write to the database and has read this code can change entry k and recompute every hash after it. `test_known_limit_a_rewrite_with_every_hash_recomputed_goes_unnoticed` does exactly that; the result is `valid: true` with a different `last_hash`.
@@ -444,7 +444,7 @@ All three have known remedies, listed below as decisions for you.
 
 ### How much was simplified
 
-Non-blank application lines added since Day 5 (`accounts`, `workflows`, `audit`, `config`; migrations, tests, scripts and docs not counted):
+Non-blank application lines added since Week 6 (`accounts`, `workflows`, `audit`, `config`; migrations, tests, scripts and docs not counted):
 
 | | Before review | After review |
 |---|---|---|
@@ -454,7 +454,7 @@ Non-blank application lines added since Day 5 (`accounts`, `workflows`, `audit`,
 | Queries for an admin sign-in (`last_login` save) | 2 | **1** |
 | False "roles removed" entries | possible | **none** |
 
-**Harsh read:** the rule says "shorten", and the code got 5 lines longer. Cutting lines was possible (drop the `_link_problem` helper, drop the comments that explain `remove()` and `clear()`), but each cut would have made a security check harder to read or reintroduced a false entry. I chose correctness over the line count and am reporting it as such. Most of today's lines are one new module, `accounts/signals.py` (90 lines, a quarter of them its docstring and comments).
+**Harsh read:** the rule says "shorten", and the code got 5 lines longer. Cutting lines was possible (drop the `_link_problem` helper, drop the comments that explain `remove()` and `clear()`), but each cut would have made a security check harder to read or reintroduced a false entry. I chose correctness over the line count and am reporting it as such. Most of this week's lines are one new module, `accounts/signals.py` (90 lines, a quarter of them its docstring and comments).
 
 ### What was deliberately NOT shortened
 
@@ -471,11 +471,11 @@ Non-blank application lines added since Day 5 (`accounts`, `workflows`, `audit`,
 | SQLite | **269 passed, 3 skipped** |
 | PostgreSQL 16.15 | **272 passed** |
 | `makemigrations --check` | No changes detected |
-| ruff (app code and today's files) | No findings outside generated migrations |
+| ruff (app code and this week's files) | No findings outside generated migrations |
 | Clean-room (fresh venv, `requirements.txt` only, `LOGIN_THROTTLE_RATE` unset) | **269 passed, 3 skipped** |
-| Live, SQLite: smoke Days 1 to 5 | 8 + 7 + 10 + 14 + 20 = **59/59** |
+| Live, SQLite: smoke Weeks 2 to 6 | 8 + 7 + 10 + 14 + 20 = **59/59** |
 | Live, SQLite: tamper demo | **8/8**, 2 limits shown |
-| Live, PostgreSQL: smoke Days 1 to 5, tamper demo | all passed (demo 8/8) |
+| Live, PostgreSQL: smoke Weeks 2 to 6, tamper demo | all passed (demo 8/8) |
 | Server errors (500) in all live runs | **0** |
 
 The first clean-room run failed one test. The cause was my shell, not the code (BUG-05); the test now pins its own rate.
@@ -508,9 +508,9 @@ The first clean-room run failed one test. The cause was my shell, not the code (
 
 ---
 
-## How to verify Day 6 yourself
+## How to verify Week 7 yourself
 
-PowerShell, from the `FlowGuard` folder, with the venv active. No migration today.
+PowerShell, from the `FlowGuard` folder, with the venv active. No migration this week.
 
 ```powershell
 python -m pytest                       # expect: 269 passed, 3 skipped
@@ -536,7 +536,7 @@ Then break it yourself with the `sqlite3` tool or a DB browser (`UPDATE audit_au
 
 In the admin site: change a user's team or roles, then look at **Audit → Audit entries**: the newest entries show your change, with you as the actor.
 
-**Note on an existing database:** accounts created before today have no `user.created` entry, because the log only starts recording them today. Their next change is recorded normally.
+**Note on an existing database:** accounts created before this week have no `user.created` entry, because the log only starts recording them this week. Their next change is recorded normally.
 
 ### Check your understanding
 
@@ -554,28 +554,28 @@ In the admin site: change a user's team or roles, then look at **Audit → Audit
 1. **Tail deletion and full rewrites pass verification.** This is the report's own limitation (4.4), now proven by tests. The fix is cheap and not code-heavy: write `last_hash` somewhere the database administrator cannot change (a daily email, a separate machine, a signed file) and compare. Until then, "tamper-evident" means "evident to anyone who did not also edit everything after the change".
 2. **The hash has no key.** SHA-256 alone proves consistency, not authorship. An HMAC keyed with a secret kept outside the database (environment variable or a secrets manager) would force an attacker to steal the key as well as reach the database. It is a deviation from the report's plain SHA-256, so it is your call.
 3. **Business data is not protected.** The demo changed a request's state directly in SQL and the chain stayed valid. A reconciliation check (each request's current state equals the target of its last audited transition; each history row has its audit entry) would catch it. It is O(number of requests), the same order as verification.
-4. **Nobody is alerted.** Verification only detects tampering when someone runs it. The command exists; scheduling it belongs with deployment (Day 10).
+4. **Nobody is alerted.** Verification only detects tampering when someone runs it. The command exists; scheduling it belongs with deployment (Week 11).
 5. **Verification grows linearly:** about 15 s per million entries. A web worker with a 30-second timeout fails around 2 million entries. The command has no timeout; checkpoints (verify from the last trusted hash, report 8.2) fix both.
-6. **ADMIN verifies the trail that records ADMIN's own actions** (Day 5 LATENT-05). An admin who tampers can also choose not to verify. Separate auditor role, or the external anchor from point 1.
-7. **Signals have blind spots:** bulk updates, `bulk_create`, `loaddata` and raw SQL (pinned by a test). Today nothing in the project uses them on users, but nothing stops tomorrow's code from doing so.
-8. **Deleting a role breaks locked workflows silently.** Probe: deleting MANAGER left `approve` with no allowed role on a workflow that has requests. It is now in the log; it should be **blocked** (Day 3's lock does not cover it).
+6. **ADMIN verifies the trail that records ADMIN's own actions** (Week 6 LATENT-05). An admin who tampers can also choose not to verify. Separate auditor role, or the external anchor from point 1.
+7. **Signals have blind spots:** bulk updates, `bulk_create`, `loaddata` and raw SQL (pinned by a test). This week nothing in the project uses them on users, but nothing stops tomorrow's code from doing so.
+8. **Deleting a role breaks locked workflows silently.** Probe: deleting MANAGER left `approve` with no allowed role on a workflow that has requests. It is now in the log; it should be **blocked** (Week 4's lock does not cover it).
 9. **Test cost:** creating a user went from 3 to 10 queries, and the suite runs 60 to 100% longer (SQLite 5.5 s to 8.4 to 11.5 s). Irrelevant in production (accounts change rarely), noticeable in CI as the suite grows.
 
 ### Harsh truth
 
-The report's Day 6 goal is met literally: edit a row, verification names it. But the demonstration is only convincing against a **naive** attacker. Someone who knows the algorithm can delete the newest entries or rewrite a suffix, and someone who only cares about the outcome can edit the request table and leave the log alone. Today's chain is a strong **consistency** check and a weak **security** control until it has an external anchor. Saying "the audit log cannot be tampered with" in a demo or a report would be false. "Tampering with any entry except the newest is detected, unless every later hash is recomputed" is what the evidence supports.
+The report's Week 7 goal is met literally: edit a row, verification names it. But the demonstration is only convincing against a **naive** attacker. Someone who knows the algorithm can delete the newest entries or rewrite a suffix, and someone who only cares about the outcome can edit the request table and leave the log alone. This week's chain is a strong **consistency** check and a weak **security** control until it has an external anchor. Saying "the audit log cannot be tampered with" in a demo or a report would be false. "Tampering with any entry except the newest is detected, unless every later hash is recomputed" is what the evidence supports.
 
-### Decisions for you (none blocks Day 7)
+### Decisions for you (none blocks Week 8)
 
-1. **Anchor `last_hash` externally?** Cheapest first step: the scheduled `verify_audit_chain` writes the last hash to a file outside the database, and the next run compares. Recommended, as part of Day 10 (deployment).
+1. **Anchor `last_hash` externally?** Cheapest first step: the scheduled `verify_audit_chain` writes the last hash to a file outside the database, and the next run compares. Recommended, as part of Week 11 (deployment).
 2. **Key the hash (HMAC)?** A deviation from the report. It raises the bar from "has database access" to "has database access and the key". Recommended if the examiners care about insider threats; otherwise record it as future work.
-3. **Reconciliation check for requests?** Catches edits to the business tables. About half a day. Recommended for Day 11's demo, where "change the request directly" is the obvious question.
-4. **Block deleting a role that a workflow uses?** A small change. Recommended for Day 7 or 8.
+3. **Reconciliation check for requests?** Catches edits to the business tables. About half a day. Recommended for Week 12's demo, where "change the request directly" is the obvious question.
+4. **Block deleting a role that a workflow uses?** A small change. Recommended for Week 8 or 8.
 
 ---
 
-## What Day 7 builds on
+## What Week 8 builds on
 
-Day 7 in the plan: "Tests for permissions, transitions and tampering; about 15 to 20 tests pass". The suite already has 272, including every tampering case the report lists (TC12 to TC14) and the known limits. Day 7 can therefore spend its time on what is **not** yet tested: coverage measurement (`pytest --cov`, report 6.3, never run so far), the gaps above if you choose any, and an end-to-end test of a whole leave lifecycle through the API with the chain verified at the end.
+Week 8 in the plan (the SDLC report's Day 7): "Tests for permissions, transitions and tampering; about 15 to 20 tests pass". The suite already has 272, including every tampering case the report lists (TC12 to TC14) and the known limits. Week 8 can therefore spend its time on what is **not** yet tested: coverage measurement (`pytest --cov`, report 6.3, never run so far), the gaps above if you choose any, and an end-to-end test of a whole leave lifecycle through the API with the chain verified at the end.
 
-Day 7 starts only when you say **continue for day 7**.
+Week 8 starts only when you say **continue for week 8**.

@@ -1,4 +1,4 @@
-"""Day 11: the demo client at the site root, and the demonstration script."""
+"""Week 12: the demo client at the site root, and the demonstration script."""
 
 import base64
 import hashlib
@@ -90,7 +90,7 @@ def seeded_server(live_server):
 
 
 def test_the_demonstration_passes_end_to_end(seeded_server):
-    """The Day 11 "done when": the whole demonstration, against a real server.
+    """The Week 12 "done when": the whole demonstration, against a real server.
     Act 7 runs too when PostgreSQL and psql are there: it edits, deletes and
     restores rows in this test database, through psql as the script would."""
     db = connection.settings_dict

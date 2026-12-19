@@ -1,4 +1,4 @@
-# FlowGuard Day 3 walkthrough: transition API with role checks
+# FlowGuard Week 4 walkthrough: transition API with role checks
 
 **Done when (from the plan):** submit and approve work; wrong roles get 403.
 
@@ -13,12 +13,12 @@
 
 | Database | Result |
 |---|---|
-| SQLite (project default) | **142 passed**, 1 skipped (PostgreSQL-only race test), 2 xfailed (Day 4 gaps, by design) |
+| SQLite (project default) | **142 passed**, 1 skipped (PostgreSQL-only race test), 2 xfailed (Week 5 gaps, by design) |
 | PostgreSQL 16 (sandbox check, not a project change) | **143 passed**, 2 xfailed |
 
-Thirteen deliberate code breakages (mutations) were each caught. The live smoke script passed 10 of 10 checks. As a clean-room check, the delivered folder was rebuilt in an empty directory with a fresh venv: no missing migrations, the same 142/1/2 result, and the Day 1, 2 and 3 smoke scripts all passed.
+Thirteen deliberate code breakages (mutations) were each caught. The live smoke script passed 10 of 10 checks. As a clean-room check, the delivered folder was rebuilt in an empty directory with a fresh venv: no missing migrations, the same 142/1/2 result, and the Week 2, 2 and 3 smoke scripts all passed.
 
-**Code review result:** Day 3's application code went from **480 to 407 added lines (−15%)** with zero test regressions. The locked-workflow admin page went from **66 to 46 queries**, and its lock checks from **21 to 1**.
+**Code review result:** Week 4's application code went from **480 to 407 added lines (−15%)** with zero test regressions. The locked-workflow admin page went from **66 to 46 queries**, and its lock checks from **21 to 1**.
 
 Every output quoted below was captured during the real build on 13 Dec 2026.
 
@@ -26,7 +26,7 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 
 ## Contents
 
-1. [Decisions taken today (and how to reverse them)](#1-decisions-taken-today-and-how-to-reverse-them)
+1. [Decisions taken this week (and how to reverse them)](#1-decisions-taken-this-week-and-how-to-reverse-them)
 2. [Files added and changed](#2-files-added-and-changed)
 3. [Step 1: the workflow lock](#step-1-the-workflow-lock)
 4. [Step 2: the transition engine](#step-2-the-transition-engine-perform_transition)
@@ -38,24 +38,24 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 10. [Step 8: the PostgreSQL check that found a real race bug](#step-8-the-postgresql-check-that-found-a-real-race-bug)
 11. [Step 9: mutation checks](#step-9-mutation-checks)
 12. [Step 10: live run](#step-10-live-run)
-13. [How to verify Day 3 yourself](#how-to-verify-day-3-yourself)
+13. [How to verify Week 4 yourself](#how-to-verify-week-4-yourself)
 14. [Where this design will fail (tech-lead review)](#where-this-design-will-fail-tech-lead-review)
-15. [What Day 4 builds on](#what-day-4-builds-on)
+15. [What Week 5 builds on](#what-week-5-builds-on)
 
 ---
 
-## 1. Decisions taken today (and how to reverse them)
+## 1. Decisions taken this week (and how to reverse them)
 
-You did not answer the two questions from Day 2, so I went with these. Both can be reversed before Day 5, when names and rules start being written into the hash-chained audit log.
+You did not answer the two questions from Week 3, so I went with these. Both can be reversed before Week 6, when names and rules start being written into the hash-chained audit log.
 
 | # | Decision | Why | To reverse |
 |---|---|---|---|
-| D1 | **Kept the model name `Request`. Did NOT rename it to `ApprovalRequest`.** | Your updated project rule says to strictly follow the SDLC report's models, and the report names it `Request`. That rule outranks my Day 2 recommendation. The naming hazard is handled by convention instead: in views, `request` is always the HTTP request and a model instance is always `approval`. `perform_transition(request, ...)` keeps the report's signature. | Say so before Day 5; it is one `RenameModel` migration today. |
-| D2 | **Locked workflows**: once any request uses a workflow, its states, transitions and allowed roles cannot change. Changes go into a copy ("Leave approval v2"). | Stops an admin from stranding in-flight requests or changing who may approve them mid-way (Day 2 review item 1). It adds no model, field or endpoint, so it does not conflict with the report. | Delete `workflows/signals.py`, the `ready()` hook in `apps.py`, and `LockAwareInline` in `admin.py`. |
+| D1 | **Kept the model name `Request`. Did NOT rename it to `ApprovalRequest`.** | Your updated project rule says to strictly follow the SDLC report's models, and the report names it `Request`. That rule outranks my Week 3 recommendation. The naming hazard is handled by convention instead: in views, `request` is always the HTTP request and a model instance is always `approval`. `perform_transition(request, ...)` keeps the report's signature. | Say so before Week 6; it is one `RenameModel` migration this week. |
+| D2 | **Locked workflows**: once any request uses a workflow, its states, transitions and allowed roles cannot change. Changes go into a copy ("Leave approval v2"). | Stops an admin from stranding in-flight requests or changing who may approve them mid-way (Week 3 review item 1). It adds no model, field or endpoint, so it does not conflict with the report. | Delete `workflows/signals.py`, the `ready()` hook in `apps.py`, and `LockAwareInline` in `admin.py`. |
 | D3 | **Who may create a request is derived from data**: anyone allowed on a transition leaving the initial state (leave approval: `submit` → EMPLOYEE). | The report says "an employee can create a request"; this gives the same result for leave approval with no hard-coded role, so a new workflow needs no code change (NFR6). | Replace `creator_roles()` with a fixed `{EMPLOYEE}`. |
-| D4 | **Visibility on Day 3 is role-based**: you see your own requests, while MANAGER, FINANCE and ADMIN see all. | The report's access rule is "owner, team manager, finance, admin". The *team* part is Day 4's object-level work, so on Day 3 every manager sees every team. | Day 4 narrows it. |
-| D5 | **`comment` is accepted on `/transition/` but not stored yet.** | The report's endpoint takes an optional comment; storage needs `RequestHistory`, which is Day 4. | Day 4 stores it. |
-| D6 | **Tests use a fast password hasher** (MD5), except one test marked `real_hasher` that checks PBKDF2. | Day 1 review item 7. The suite went from 17.6 s to 1.8 s with the same 86 tests. Production still uses PBKDF2. | Remove `_fast_password_hashing` in `tests/conftest.py`. |
+| D4 | **Visibility in Week 4 is role-based**: you see your own requests, while MANAGER, FINANCE and ADMIN see all. | The report's access rule is "owner, team manager, finance, admin". The *team* part is Week 5's object-level work, so in Week 4 every manager sees every team. | Week 5 narrows it. |
+| D5 | **`comment` is accepted on `/transition/` but not stored yet.** | The report's endpoint takes an optional comment; storage needs `RequestHistory`, which is Week 5. | Week 5 stores it. |
+| D6 | **Tests use a fast password hasher** (MD5), except one test marked `real_hasher` that checks PBKDF2. | Week 2 review item 7. The suite went from 17.6 s to 1.8 s with the same 86 tests. Production still uses PBKDF2. | Remove `_fast_password_hashing` in `tests/conftest.py`. |
 
 ---
 
@@ -69,8 +69,8 @@ You did not answer the two questions from Day 2, so I went with these. Both can 
 | `workflows/signals.py` | The workflow lock guards |
 | `tests/test_transitions.py` | Engine and `/transition/` tests, including the PostgreSQL race test (report file name, 5.2) |
 | `tests/test_permissions.py` | Who sees, creates and acts on what (report file name, 5.2) |
-| `scripts/smoke_day3.py` | Live-server check |
-| `docs/day03_walkthrough.md`, `docs/day03_bugs.md`, `docs/PROJECT_STATE.md` | Docs (new naming rule from Day 3) |
+| `scripts/smoke_week4.py` | Live-server check |
+| `docs/week04_walkthrough.md`, `docs/week04_bugs.md`, `docs/PROJECT_STATE.md` | Docs (new naming rule from Week 4) |
 
 **Changed**
 
@@ -88,7 +88,7 @@ You did not answer the two questions from Day 2, so I went with these. Both can 
 | `pytest.ini` | Registers the `real_hasher` marker |
 | `.gitignore` | `.ruff_cache/` |
 
-There is **no new migration**: Day 3 added behaviour, not tables (`makemigrations --check` reports `No changes detected`).
+There is **no new migration**: Week 4 added behaviour, not tables (`makemigrations --check` reports `No changes detected`).
 
 ---
 
@@ -155,7 +155,7 @@ def perform_transition(request: Request, transition_name: str, user: User) -> Re
     if not permitted:
         raise RoleNotPermitted(...)                       # 403
 
-    # Object-level checks: Day 4. Condition evaluation: Day 8.
+    # Object-level checks: Week 5. Condition evaluation: Week 9.
     if any(t.condition is not None for t in permitted):
         raise ConditionsNotSupported(...)                 # 501
     if len(permitted) > 1:
@@ -170,10 +170,10 @@ Line by line:
 
 1. **`@transaction.atomic` and `select_for_update()`.** The request row is locked until the function returns. A second approver's call waits on that line, then reads the **new** state, finds no `approve` leaving APPROVED, and gets a 400. Step 8 proves this on PostgreSQL, where it went wrong at first.
 2. **The fresh re-read** also means a stale Python object cannot replay a transition (tested: `test_service_uses_fresh_state_not_the_callers_copy`).
-3. **Candidates must stay inside the request's workflow at both ends.** This closes Day 2's LATENT-02: a corrupted row pointing into another workflow is simply never found (tested).
+3. **Candidates must stay inside the request's workflow at both ends.** This closes Week 3's LATENT-02: a corrupted row pointing into another workflow is simply never found (tested).
 4. **Check order follows the report (4.3):** wrong state → **400** before wrong role → **403**. So bob, a manager, trying to `approve` a DRAFT gets 400, not 403.
-5. **Conditions are refused with 501, not ignored.** A conditional workflow can already be *defined* (Day 2), but evaluating conditions is Day 8. Silently taking the first branch would route a NPR 85,000 expense to APPROVED.
-6. **Ambiguity is refused with 409.** The Day 2 validator forbids two unconditional twins, so this only fires when rows were written around validation.
+5. **Conditions are refused with 501, not ignored.** A conditional workflow can already be *defined* (Week 3), but evaluating conditions is Week 9. Silently taking the first branch would route a NPR 85,000 expense to APPROVED.
+6. **Ambiguity is refused with 409.** The Week 3 validator forbids two unconditional twins, so this only fires when rows were written around validation.
 
 The error classes carry their HTTP status, so the view needs one `except`:
 
@@ -207,7 +207,7 @@ def creator_roles(workflow):
 ```
 
 - **404, not 403**, for requests you cannot see (report 4.6). carol gets 404 for alice's request even on `/transition/`, so the API never confirms that a request id exists.
-- **The Django superuser flag grants nothing in the API.** A superuser with no roles gets 404 (tested). The API trusts roles only, as decided on Day 2.
+- **The Django superuser flag grants nothing in the API.** A superuser with no roles gets 404 (tested). The API trusts roles only, as decided in Week 3.
 - `creator_roles()` reads the data. A "Hiring request" workflow whose first step allows MANAGER lets a manager start one and refuses alice, with no code change (tested).
 
 ---
@@ -216,7 +216,7 @@ def creator_roles(workflow):
 
 | Method | URL | Who | Result |
 |---|---|---|---|
-| GET | `/api/requests/` | logged in | visible requests (own; all for MANAGER/FINANCE/ADMIN until Day 4) |
+| GET | `/api/requests/` | logged in | visible requests (own; all for MANAGER/FINANCE/ADMIN until Week 5) |
 | POST | `/api/requests/` | a role on the initial step | 201, starts in the initial state |
 | GET | `/api/requests/{id}/` | can see it | request + `available_transitions` |
 | POST | `/api/requests/{id}/transition/` | can see it + role | 200 / 400 / 403 / 404 / 501 / 409 |
@@ -239,24 +239,24 @@ Response (alice's request after she submits):
 
 The same request read by bob shows `"available_transitions": ["approve", "reject"]`. The server computes this list with the **same filters as the engine** (role, and same workflow at both ends). The client only displays it.
 
-**Efficiency:** the list takes **4 queries** whether it returns 1 row or 1,000: roles, requests (joined with workflow, state and owner), outgoing transitions, and their roles. Measured as `[4, 4]` for 1 and 10 requests, and locked in by `test_request_list_query_count_is_constant`. The caller's roles are read **once per HTTP request** (`cached_property`), which closes Day 1 review item 9 for this endpoint.
+**Efficiency:** the list takes **4 queries** whether it returns 1 row or 1,000: roles, requests (joined with workflow, state and owner), outgoing transitions, and their roles. Measured as `[4, 4]` for 1 and 10 requests, and locked in by `test_request_list_query_count_is_constant`. The caller's roles are read **once per HTTP request** (`cached_property`), which closes Week 2 review item 9 for this endpoint.
 
 ---
 
 ## Step 5: tests (baseline)
 
-The first full run of the Day 3 code, before the review:
+The first full run of the Week 4 code, before the review:
 
 ```
 141 passed, 1 skipped, 2 xfailed
 ```
 
 - **1 skipped:** `test_two_managers_approving_at_once_only_one_wins` runs only on PostgreSQL. SQLite ignores `SELECT ... FOR UPDATE`, so the test would prove nothing there.
-- **2 xfailed (strict):** the two Day 4 rules, written now:
+- **2 xfailed (strict):** the two Week 5 rules, written now:
   - `test_tc07_manager_from_another_team_gets_404` (dave, Sales, approving alice's Engineering request);
   - `test_manager_cannot_approve_own_request` (bob approving bob's request).
 
-  Today they fail, as expected. When Day 4 makes them pass, `strict=True` turns the unexpected pass into a **failure**, so the markers cannot be forgotten.
+  This week they fail, as expected. When Week 5 makes them pass, `strict=True` turns the unexpected pass into a **failure**, so the markers cannot be forgotten.
 
 The report's test cases now covered: **TC01–TC06, TC08, TC15** (TC07 is the strict xfail above).
 
@@ -264,7 +264,7 @@ The report's test cases now covered: **TC01–TC06, TC08, TC15** (TC07 is the st
 
 ## Step 6: code review and shortening
 
-As your updated rule asks, all of Day 3's code was reviewed after the baseline run and shortened where that did not cost efficiency, readability or security.
+As your updated rule asks, all of Week 4's code was reviewed after the baseline run and shortened where that did not cost efficiency, readability or security.
 
 ### What changed
 
@@ -280,11 +280,11 @@ As your updated rule asks, all of Day 3's code was reviewed after the baseline r
 | `available_transitions` | `self.context.get("user_roles", set())` | `self.context["user_roles"]`, plus the same to-state check as the engine | A missing key now **fails loudly** instead of silently showing nobody any actions (a security-relevant fix) |
 | Admin lock check | Looked up on every permission call: **21 queries** per page | Cached on the workflow object for the request: **1 query** | Page went from 66 to 46 queries |
 | Tests | `act()` and `REQUESTS` copied in two files; a 6-case payload test whose first case was wrong (BUG-01) | Shared in `conftest.py`; every bad-payload case asserts the field it was rejected for | Less duplication, sharper tests |
-| Lint (ruff: pyflakes, bugbear, Django, isort, pyupgrade) | 3 findings in Day 3 code (`raise ... from`, import order, long lines) | 0 in Day 3 code | 3 long lines remain in Day 2 files (out of today's scope) |
+| Lint (ruff: pyflakes, bugbear, Django, isort, pyupgrade) | 3 findings in Week 4 code (`raise ... from`, import order, long lines) | 0 in Week 4 code | 3 long lines remain in Week 3 files (out of this week's scope) |
 
 ### How much was simplified
 
-Lines added by Day 3 compared with the Day 2 delivery (`git diff --numstat`; docs excluded):
+Lines added by Week 4 compared with the Week 3 delivery (`git diff --numstat`; docs excluded):
 
 | File | Before review | After review |
 |---|---|---|
@@ -322,9 +322,9 @@ tests/test_workflow_models.py .........................                  [ 82%]
 tests/test_transitions.py s                                              [ 82%]
 tests/test_workflow_definition.py .........................              [100%]
 
-SKIPPED [1] tests/test_transitions.py:242: SQLite ignores SELECT ... FOR UPDATE; runs automatically from Day 9 (PostgreSQL).
-XFAIL tests/test_permissions.py::test_tc07_manager_from_another_team_gets_404 - Day 4: managers act on their own team only (FR6, TC07)
-XFAIL tests/test_permissions.py::test_manager_cannot_approve_own_request - Day 4: nobody approves their own request (Day 1 LATENT-02)
+SKIPPED [1] tests/test_transitions.py:242: SQLite ignores SELECT ... FOR UPDATE; runs automatically from Week 10 (PostgreSQL).
+XFAIL tests/test_permissions.py::test_tc07_manager_from_another_team_gets_404 - Week 5: managers act on their own team only (FR6, TC07)
+XFAIL tests/test_permissions.py::test_manager_cannot_approve_own_request - Week 5: nobody approves their own request (Week 2 LATENT-02)
 ================== 142 passed, 1 skipped, 2 xfailed in 3.17s ===================
 ```
 
@@ -334,7 +334,7 @@ XFAIL tests/test_permissions.py::test_manager_cannot_approve_own_request - Day 4
 
 ## Step 8: the PostgreSQL check that found a real race bug
 
-SQLite cannot test the row lock, which the Day 1 review warned about. Docker is not available in my build environment, but PostgreSQL 16 binaries are, so I started a throwaway local server and ran the **whole suite** against it through a sandbox-only settings file. **Nothing in the project changed**: no new dependency, and the default database is still SQLite until Day 9.
+SQLite cannot test the row lock, which the Week 2 review warned about. Docker is not available in my build environment, but PostgreSQL 16 binaries are, so I started a throwaway local server and ran the **whole suite** against it through a sandbox-only settings file. **Nothing in the project changed**: no new dependency, and the default database is still SQLite until Week 10.
 
 **First run:**
 
@@ -364,7 +364,7 @@ state = request.current_state
 | Lock removed entirely (throwaway copy), 5 runs | `AssertionError: assert ['ok', 'ok'] == ['invalid', 'ok']` × 5: **both managers approved** |
 | Whole suite on PostgreSQL after the fix | **143 passed, 2 xfailed** |
 
-So the lock is necessary (without it, double approval happens every time), and it now works. Details are in BUG-04 in `day03_bugs.md`.
+So the lock is necessary (without it, double approval happens every time), and it now works. Details are in BUG-04 in `week04_bugs.md`.
 
 ---
 
@@ -394,7 +394,7 @@ Plus the PostgreSQL-only mutation (row lock removed), caught 5 out of 5 times, i
 
 ## Step 10: live run
 
-`python manage.py runserver`, then `python scripts/smoke_day3.py`:
+`python manage.py runserver`, then `python scripts/smoke_week4.py`:
 
 ```
 [PASS] alice creates a leave request -> 201, DRAFT, can 'submit'  (HTTP 201, id 2)
@@ -407,22 +407,22 @@ Plus the PostgreSQL-only mutation (row lock removed), caught 5 out of 5 times, i
 [PASS] bob (MANAGER, same team) approves -> 200, APPROVED, final  (HTTP 200)
 [PASS] approve again -> 400 invalid_transition  (HTTP 400)
 [PASS] PATCH current_state directly -> 405  (HTTP 405)
-[GAP ] dave (Sales manager) approves alice's Engineering request -> HTTP 200 (Day 4 makes this 404)
-[GAP ] bob approves his own request -> HTTP 200 (Day 4 makes this 403)
+[GAP ] dave (Sales manager) approves alice's Engineering request -> HTTP 200 (Week 5 makes this 404)
+[GAP ] bob approves his own request -> HTTP 200 (Week 5 makes this 403)
 
 All checks passed.
 ```
 
-The two `[GAP ]` lines are shown on purpose. They are what Day 4 fixes, and the strict-xfail tests will force their markers off when it does.
+The two `[GAP ]` lines are shown on purpose. They are what Week 5 fixes, and the strict-xfail tests will force their markers off when it does.
 
 ---
 
-## How to verify Day 3 yourself
+## How to verify Week 4 yourself
 
 PowerShell, from the `FlowGuard` folder, with the venv active:
 
 ```powershell
-python manage.py migrate      # nothing new on Day 3, but harmless
+python manage.py migrate      # nothing new in Week 4, but harmless
 python manage.py seed_demo
 python -m pytest              # expect: 142 passed, 1 skipped, 2 xfailed
 python manage.py runserver
@@ -431,7 +431,7 @@ python manage.py runserver
 Second window:
 
 ```powershell
-python scripts\smoke_day3.py  # expect: All checks passed (plus 2 GAP lines)
+python scripts\smoke_week4.py  # expect: All checks passed (plus 2 GAP lines)
 ```
 
 The script makes 5 logins. Running all three smoke scripts back to back makes 9, close to the limit of 10 per minute, so wait a minute between runs or raise `LOGIN_THROTTLE_RATE` in `.env`.
@@ -460,31 +460,31 @@ In the admin site (http://127.0.0.1:8000/admin/), open **Leave approval**. It no
 2. Why is a request you cannot see a 404 and not a 403?
 3. What exactly went wrong on PostgreSQL with `select_related` inside `select_for_update`, and why could SQLite never show it?
 4. Why does a `WorkflowLockedError` from `delete()` break the surrounding transaction, but one from `save()` does not?
-5. What would happen to a NPR 85,000 expense if `ConditionsNotSupported` were removed today?
+5. What would happen to a NPR 85,000 expense if `ConditionsNotSupported` were removed this week?
 
 ---
 
 ## Where this design will fail (tech-lead review)
 
-1. **Every manager can approve every team's requests, including their own.** This is Day 4's scope, but it is the single biggest hole in the system right now, and the live run shows it. Do not demo Day 3 to anyone without saying so.
-2. **Visibility hard-codes three role names.** `ROLES_THAT_SEE_ALL_REQUESTS` follows the report's access column exactly, but a future approver role such as `HR` will not see the requests it must approve without a code change. That contradicts NFR6. A data-driven rule ("you can see requests whose workflow has a transition you may perform", narrowed by team on Day 4) fixes it; it should be decided **on Day 4**, while the visibility code is being rewritten anyway.
-3. **The API accepts `comment` and throws it away** until Day 4. A client author reading the report will assume comments are stored. Day 4 must not slip.
-4. **The lock has a back door.** `QuerySet.update()` and raw SQL bypass signals. On Day 9 (PostgreSQL), a `BEFORE UPDATE OR DELETE` trigger on the state, transition and role-link tables would make the lock absolute. Until then the guarantee is "every Django code path except `update()`".
-5. **A conditional workflow can be created today but cannot be used.** The API accepts a definition with conditions (Day 2), and its requests then stop with 501 at the conditional step until Day 8. Either reject conditions in the validator until Day 8, or accept the 501. The current state is honest but unfriendly.
+1. **Every manager can approve every team's requests, including their own.** This is Week 5's scope, but it is the single biggest hole in the system right now, and the live run shows it. Do not demo Week 4 to anyone without saying so.
+2. **Visibility hard-codes three role names.** `ROLES_THAT_SEE_ALL_REQUESTS` follows the report's access column exactly, but a future approver role such as `HR` will not see the requests it must approve without a code change. That contradicts NFR6. A data-driven rule ("you can see requests whose workflow has a transition you may perform", narrowed by team in Week 5) fixes it; it should be decided **in Week 5**, while the visibility code is being rewritten anyway.
+3. **The API accepts `comment` and throws it away** until Week 5. A client author reading the report will assume comments are stored. Week 5 must not slip.
+4. **The lock has a back door.** `QuerySet.update()` and raw SQL bypass signals. In Week 10 (PostgreSQL), a `BEFORE UPDATE OR DELETE` trigger on the state, transition and role-link tables would make the lock absolute. Until then the guarantee is "every Django code path except `update()`".
+5. **A conditional workflow can be created this week but cannot be used.** The API accepts a definition with conditions (Week 3), and its requests then stop with 501 at the conditional step until Week 9. Either reject conditions in the validator until Week 9, or accept the 501. The current state is honest but unfriendly.
 6. **The 403 message names the required roles** (`requires one of these roles: MANAGER`). That helps clients, but it tells a probing user which role to go after. It is low risk here, since roles are not secret in an org chart; it would be wrong in a system where they are.
-7. **The race test only runs on PostgreSQL**, and the project still runs on SQLite until Day 9. Any CI set up before then will skip the one test that proves the lock works. Today's PostgreSQL run is the evidence until Day 9 makes it permanent.
+7. **The race test only runs on PostgreSQL**, and the project still runs on SQLite until Week 10. Any CI set up before then will skip the one test that proves the lock works. This week's PostgreSQL run is the evidence until Week 10 makes it permanent.
 
 ### Harsh truth
 
-Today's most valuable output is not the API. It is the race bug in Step 8, which the project's own plan (SQLite until Day 9) would have hidden for six more days. The code passed every SQLite test and a careful review, and would still have returned 500s to the second of two simultaneous approvers in production. Running on the real database early is not optional for the riskiest component.
+This week's most valuable output is not the API. It is the race bug in Step 8, which the project's own plan (SQLite until Week 10) would have hidden for six more weeks. The code passed every SQLite test and a careful review, and would still have returned 500s to the second of two simultaneous approvers in production. Running on the real database early is not optional for the riskiest component.
 
 ---
 
-## What Day 4 builds on
+## What Week 5 builds on
 
 - `visible_requests()`: narrow MANAGER to the user's own team (TC07 → 404).
-- `perform_transition()`, at the "Object-level checks: Day 4" line: block self-approval and cross-team actions.
+- `perform_transition()`, at the "Object-level checks: Week 5" line: block self-approval and cross-team actions.
 - `RequestHistory`: store `comment`, add `GET /api/requests/{id}/history/`.
 - Two strict-xfail tests turn green and lose their markers.
 
-Day 4 starts only when you say **continue for day 4**.
+Week 5 starts only when you say **continue for week 5**.

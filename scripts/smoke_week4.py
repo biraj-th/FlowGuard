@@ -1,13 +1,13 @@
 """
-Day 3 smoke test against a RUNNING dev server (after `seed_demo`).
+Week 4 smoke test against a RUNNING dev server (after `seed_demo`).
 Standard library only; works on Windows, macOS and Linux.
 
     python manage.py runserver          # terminal 1
-    python scripts/smoke_day3.py        # terminal 2
+    python scripts/smoke_week4.py        # terminal 2
 
 Walks one leave request through submit and approve, and checks that the
 wrong roles get 403 and invisible requests get 404. It also SHOWS (without
-failing) the two gaps that Day 4 closes: cross-team approval and self-approval.
+failing) the two gaps that Week 5 closes: cross-team approval and self-approval.
 """
 
 import argparse
@@ -58,7 +58,7 @@ def main():
         return call("POST", f"{api}/requests/{rid}/transition/", {"transition": name}, token[user])
 
     _, workflows = call("GET", f"{api}/workflows/", token=token["alice"])
-    leave = next(w for w in workflows["results"] if w["name"] == "Leave approval")  # paginated (Day 9)
+    leave = next(w for w in workflows["results"] if w["name"] == "Leave approval")  # paginated (Week 10)
 
     status, req = call("POST", f"{api}/requests/", {"workflow": leave["id"], "title": "Leave 2-3 Jan",
                                                     "data": {"days": 2}}, token["alice"])
@@ -97,16 +97,16 @@ def main():
     status, _ = call("PATCH", f"{api}/requests/{rid}/", {"current_state": "DRAFT"}, token["bob"])
     check("PATCH current_state directly -> 405", status == 405, f"HTTP {status}")
 
-    # Known gaps, closed on Day 4. Shown, not counted as failures.
+    # Known gaps, closed in Week 5. Shown, not counted as failures.
     _, other = call("POST", f"{api}/requests/", {"workflow": leave["id"], "title": "Gap demo"}, token["alice"])
     act("alice", other["id"], "submit")
     status, _ = act("dave", other["id"], "approve")
     print(f"[GAP ] dave (Sales manager) approves alice's Engineering request -> HTTP {status}"
-          " (Day 4 makes this 404)")
+          " (Week 5 makes this 404)")
     _, own = call("POST", f"{api}/requests/", {"workflow": leave["id"], "title": "bob's own"}, token["bob"])
     act("bob", own["id"], "submit")
     status, _ = act("bob", own["id"], "approve")
-    print(f"[GAP ] bob approves his own request -> HTTP {status} (Day 4 makes this 403)")
+    print(f"[GAP ] bob approves his own request -> HTTP {status} (Week 5 makes this 403)")
 
     print()
     print("All checks passed." if not failures else f"{failures} check(s) FAILED.")

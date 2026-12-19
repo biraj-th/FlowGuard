@@ -1,9 +1,9 @@
 """
-Day 1 smoke test against a RUNNING dev server. Standard library only, so it
+Week 2 smoke test against a RUNNING dev server. Standard library only, so it
 works the same on Windows, macOS and Linux.
 
     python manage.py runserver          # terminal 1
-    python scripts/smoke_day1.py        # terminal 2
+    python scripts/smoke_week2.py        # terminal 2
 
 Options:
     --base-url http://127.0.0.1:8000

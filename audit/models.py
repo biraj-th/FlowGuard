@@ -1,8 +1,8 @@
 """
-Hash-chained audit log (Day 5; SDLC report 4.2, 4.4; FR8, FR9, NFR3).
+Hash-chained audit log (Week 6; SDLC report 4.2, 4.4; FR8, FR9, NFR3).
 
 Each entry stores the hash of the entry before it, so editing, deleting or
-inserting a past entry breaks the chain at that point (detected on Day 6).
+inserting a past entry breaks the chain at that point (detected in Week 7).
 
 Append-only in Django: save() refuses to change an existing entry, and
 delete(), QuerySet.update() and QuerySet.delete() all refuse. Raw SQL still

@@ -1,4 +1,4 @@
-"""Day 2 'done when', admin-site route: an admin defines the leave-approval
+"""Week 3 'done when', admin-site route: an admin defines the leave-approval
 workflow by filling in the Django admin forms, exactly as a person would."""
 
 import pytest
@@ -144,7 +144,7 @@ def test_admin_page_lists_definition_problems(admin_client, leave_workflow):
 
 
 def test_admin_workflow_list_query_count_is_constant(admin_client, leave_workflow, leave_definition):
-    """Regression test for DAY2_BUGS.md BUG-05 (5 extra queries per row)."""
+    """Regression test for week03_bugs.md BUG-05 (5 extra queries per row)."""
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
 
@@ -163,7 +163,7 @@ def test_admin_workflow_list_query_count_is_constant(admin_client, leave_workflo
     assert queries() == with_one
 
 
-# --- Day 3: lock and copy in the admin ------------------------------------------
+# --- Week 4: lock and copy in the admin ------------------------------------------
 
 
 def test_locked_workflow_shows_read_only_states_and_transitions(admin_client, leave_workflow, employee):
@@ -188,7 +188,7 @@ def test_copy_action_in_admin(admin_client, leave_workflow):
 
 
 def test_admin_refuses_to_delete_a_role_in_use_and_names_its_transitions(admin_client, leave_workflow):
-    """Day 8: Django's "cannot delete" page, for one role and for the bulk
+    """Week 9: Django's "cannot delete" page, for one role and for the bulk
     action, instead of a server error; a role no transition allows still goes."""
     manager = Role.objects.get(name="MANAGER")
     bulk = {"action": "delete_selected", "_selected_action": [manager.pk], "post": "yes"}

@@ -4,14 +4,14 @@ python manage.py seed_demo [--password PASSWORD]
 Creates the built-in roles, demo teams, demo users and the built-in
 workflows. Safe to run repeatedly: a second run creates nothing.
 
-Day 1: roles, teams, users.
-Day 2: the leave-approval workflow (workflows/definitions.py), created through
+Week 2: roles, teams, users.
+Week 3: the leave-approval workflow (workflows/definitions.py), created through
        workflows.services.create_workflow, the same code path the API uses.
-Day 8: the expense-approval workflow, the same way (report 7: "both workflows").
-Day 9: fiona manages the Finance team and holds FINANCE (report 3.1's "finance
+Week 9: the expense-approval workflow, the same way (report 7: "both workflows").
+Week 10: fiona manages the Finance team and holds FINANCE (report 3.1's "finance
        manager"), and grace is a second finance user, so every demo user's
        claim can be completed: nobody reviews their own request or a request
-       twice, so finance staff need each other (day08 FIND-01).
+       twice, so finance staff need each other (week09 FIND-01).
        An existing workflow with the same name is left untouched, never
        overwritten, because requests may already depend on it.
 
@@ -77,7 +77,7 @@ class Command(BaseCommand):
                 "DEBUG is off. Pass --password or set DEMO_PASSWORD."
             )
         # set_password() skips Django's password rules, and this one also
-        # guards the admin superuser (day10_bugs latent 9).
+        # guards the admin superuser (week11_bugs latent 9).
         try:
             validate_password(password)
         except ValidationError as error:

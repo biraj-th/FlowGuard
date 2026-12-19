@@ -1,4 +1,4 @@
-"""Day 1 authentication tests. TC numbers refer to section 6.2 of the SDLC report."""
+"""Week 2 authentication tests. TC numbers refer to section 6.2 of the SDLC report."""
 
 from datetime import timedelta
 

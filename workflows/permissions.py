@@ -20,7 +20,7 @@ Acting on a request (FR5c) also depends on who created it:
   initial state are the roles that START requests.
 * Once it has left the initial state, the creator never acts on it again (no
   self-approval), and a reviewer needs a role whose scope reaches it.
-* Each review step is a different person (Day 9, day08 FIND-02): whoever has
+* Each review step is a different person (Week 10, week09 FIND-02): whoever has
   already moved a request on cannot act on it again. Without this, a finance
   manager (MANAGER + FINANCE) would approve the same claim twice, as its
   manager and again as finance.
@@ -28,7 +28,7 @@ Acting on a request (FR5c) also depends on who created it:
 Each team has exactly one manager, so a manager's own request has nobody at
 manager level to review it. Past the draft stage, a review step that allows
 MANAGER goes to ADMIN instead when the creator holds MANAGER (ESCALATE_TO,
-decided after Day 4). The no-self-review rule still applies to the ADMIN.
+decided after Week 5). The no-self-review rule still applies to the ADMIN.
 
 Scopes use the CURRENT teams of the caller and of the creator, not the teams
 at the time the request was created.

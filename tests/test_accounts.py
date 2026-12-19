@@ -1,4 +1,4 @@
-"""Day 1 model and seed-command tests."""
+"""Week 2 model and seed-command tests."""
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -59,7 +59,7 @@ def test_custom_role_names_are_allowed_without_code_changes():
 
 
 def test_built_in_role_names_cannot_change(roles):
-    """Day 9 (day08 LATENT-01): ROLE_SCOPE and ESCALATE_TO know MANAGER by name,
+    """Week 10 (week09 LATENT-01): ROLE_SCOPE and ESCALATE_TO know MANAGER by name,
     so renaming it would silently take its team scope away."""
     manager = roles[RoleName.MANAGER]
     manager.name = "MGR"
@@ -89,7 +89,7 @@ def test_seed_demo_is_idempotent():
         u.username: (u.team.name, u.role_names())
         for u in User.objects.filter(username__in=["bob", "fiona", "grace"])
     }
-    assert people == {  # Day 9: Finance gets a manager and a second finance user
+    assert people == {  # Week 10: Finance gets a manager and a second finance user
         "bob": ("Engineering", {E, M}), "fiona": ("Finance", {E, M, F}), "grace": ("Finance", {E, F}),
     }
 
@@ -104,8 +104,8 @@ def test_seed_demo_refuses_default_password_when_debug_is_off(settings, monkeypa
 
 @pytest.mark.parametrize("weak", ["1", "password", "12345678901"])
 def test_seed_demo_refuses_a_weak_password(weak):
-    """Day 11: the demo password is also the admin superuser's, and
-    set_password() skips Django's password rules (day10_bugs latent 9)."""
+    """Week 12: the demo password is also the admin superuser's, and
+    set_password() skips Django's password rules (week11_bugs latent 9)."""
     with pytest.raises(CommandError, match="The demo password is too weak"):
         call_command("seed_demo", password=weak)
 
@@ -123,7 +123,7 @@ def test_an_unknown_database_setting_stops_the_project():
 
 def test_an_empty_login_rate_means_the_default():
     """`LOGIN_THROTTLE_RATE=` (empty) in .env broke every login with a
-    ValueError (day06_bugs LATENT-12)."""
+    ValueError (week07_bugs LATENT-12)."""
     result = run_python("-c", "import django; django.setup(); from django.conf import settings;"
                         "print(settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']['login'])",
                         LOGIN_THROTTLE_RATE="")
@@ -133,7 +133,7 @@ def test_an_empty_login_rate_means_the_default():
 
 @pytest.mark.skipif(connection.vendor != "postgresql", reason="checks a PostgreSQL setting")
 def test_a_database_that_is_not_utf8_is_refused(monkeypatch):
-    """Day 9: Django runs this before `migrate`; day07_bugs ENV-01 was a
+    """Week 10: Django runs this before `migrate`; week08_bugs ENV-01 was a
     SQL_ASCII database failing on the first non-English text."""
     assert database_is_utf8(None, databases=["default"]) == []
 

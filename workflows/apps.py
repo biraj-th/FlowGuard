@@ -6,6 +6,6 @@ class WorkflowsConfig(AppConfig):
     name = "workflows"
 
     def ready(self):
-        # Registers the "locked workflow" guards (Day 3). Imported here, not
+        # Registers the "locked workflow" guards (Week 4). Imported here, not
         # at module level, because signal handlers need the app registry.
         from . import signals  # noqa: F401

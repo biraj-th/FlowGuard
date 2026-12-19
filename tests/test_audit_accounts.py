@@ -1,4 +1,4 @@
-"""Day 6, step 1: users, teams and roles are audited (FR8; closes Day 5
+"""Week 7, step 1: users, teams and roles are audited (FR8; closes Week 6
 LATENT-01). Every way they change through Django writes a chained entry, with
 the person who did it when it happens in a web request."""
 
@@ -297,7 +297,7 @@ def test_seed_demo_is_audited_once_and_keeps_the_chain_intact(mark):
 def test_known_gap_bulk_updates_bypass_the_audit(org, mark, move):
     """Pinned on purpose: QuerySet.update() sends no signals, so these moves
     are NOT recorded. Same for bulk_create() and raw SQL. Nothing in the
-    project or the admin site uses them on users (day06_walkthrough)."""
+    project or the admin site uses them on users (week07_walkthrough)."""
     move(org)
 
     org.bob.refresh_from_db()

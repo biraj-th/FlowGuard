@@ -221,9 +221,9 @@ accounts/     User, Team, Role; login; /api/me/; seed_demo; UTF-8 database check
 workflows/    Workflow, State, Transition, Request, RequestHistory; the engine (services.py)
 audit/        AuditEntry; write_entry() and verify_chain() (services.py); verify_audit_chain command
 tests/        pytest suite
-scripts/      demo.py (the demonstration), per-day smoke tests against a running server, mutation check
+scripts/      demo.py (the demonstration), per-week smoke tests against a running server, mutation check
 docker/       container start-up script and database initialisation
-docs/         daily walkthroughs, bug logs and PROJECT_STATE.md (the running record)
+docs/         weekly logs (week01 to week12: walkthrough and bug log for each) and PROJECT_STATE.md
 ```
 
-The design, requirements and test plan are in the project's SDLC report. `docs/PROJECT_STATE.md` lists every file, route and deliberate deviation from that report, day by day.
+The design, requirements and test plan are in the project's SDLC report. `docs/PROJECT_STATE.md` lists every file, route and deliberate deviation from that report, week by week. The logs are numbered by internship week: Week 1 was orientation and setup, and the SDLC report's build plan, Day 1 to Day 11, is Weeks 2 to 12.

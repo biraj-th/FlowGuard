@@ -1,4 +1,4 @@
-"""What a transition DOES: the engine (Day 3), its history (Day 4, FR12), the
+"""What a transition DOES: the engine (Week 4), its history (Week 5, FR12), the
 single transaction around both and the audit entry (NFR4), and the whole
 lifecycle over HTTP. WHO may perform each action is test_permissions.py.
 TC numbers refer to section 6.2 of the SDLC report."""
@@ -37,7 +37,7 @@ pytestmark = pytest.mark.django_db
 
 def test_full_leave_lifecycle_over_http(api_client, org, leave_workflow):
     """Log in, create, submit, approve; then read the history and the audit
-    trail and verify the chain. Day 3 'done when' (wrong role: 403) included."""
+    trail and verify the chain. Week 4 'done when' (wrong role: 403) included."""
 
     def as_(username):
         token = login(api_client, username).data["access"]
@@ -200,7 +200,7 @@ def test_transition_pointing_into_another_workflow_is_never_used(
 
 
 def test_a_role_that_a_transition_allows_cannot_be_deleted(as_user, org, leave_request):
-    """Day 7 FIND-01, fixed on Day 8: deleting MANAGER silently took it off
+    """Week 8 FIND-01, fixed in Week 9: deleting MANAGER silently took it off
     'approve', stranding every pending leave for good. Now refused, by
     delete() and QuerySet.delete() alike, with nothing written; a role that
     no transition allows can still go."""
@@ -217,11 +217,11 @@ def test_a_role_that_a_transition_allows_cannot_be_deleted(as_user, org, leave_r
     Role.objects.get(name=RoleName.FINANCE).delete()  # on no leave transition
 
 
-# --- Expense approval (Day 8): routing on conditions, report 3.4 and 4.3 ----------------------
+# --- Expense approval (Week 9): routing on conditions, report 3.4 and 4.3 ----------------------
 
 
 def test_expense_lifecycle_on_a_workflow_posted_as_json(as_user, org, roles):
-    """Day 8 'done when': a second workflow runs on the same engine. It is
+    """Week 9 'done when': a second workflow runs on the same engine. It is
     POSTed as plain JSON, like any admin-made workflow; then report 3.4's
     NPR 85,000 claim goes manager, finance, APPROVED (TC10)."""
     posted = as_user(org.admin).post("/api/workflows/", EXPENSE_APPROVAL, format="json")
@@ -284,7 +284,7 @@ def test_an_action_whose_conditions_the_request_misses_is_400(as_user, org, role
 
 
 def test_the_route_is_chosen_before_the_role_check(as_user, org, roles):
-    """Deviation from report 4.3's order (day08 walkthrough). Here only ADMIN
+    """Deviation from report 4.3's order (week09 walkthrough). Here only ADMIN
     passes a large claim on: bob approving one is told which role it needs
     (403), not "no condition matched" (400), and is offered reject only."""
     definition = copy.deepcopy(EXPENSE_APPROVAL)
@@ -328,7 +328,7 @@ def test_tc16_a_failure_at_any_step_leaves_nothing_behind(org, leave_request, mo
     assert AuditEntry.objects.count() == entries
 
 
-# --- History (Day 4, FR12) ---------------------------------------------------------------------
+# --- History (Week 5, FR12) ---------------------------------------------------------------------
 
 
 def test_each_transition_writes_one_history_row(org, leave_request):
@@ -370,7 +370,7 @@ def test_request_list_query_count_is_constant(as_user, org, leave_workflow, djan
         create_request(workflow=leave_workflow, created_by=org.alice, title="x")
     client = as_user(org.bob)
 
-    # roles + count (pagination) + requests (joined) + creators' roles (Day 5 escalation)
+    # roles + count (pagination) + requests (joined) + creators' roles (Week 6 escalation)
     # + history (who has acted) + outgoing transitions + their roles = 7, for 1 or 1,000 rows.
     with django_assert_num_queries(7):
         assert len(client.get(REQUESTS).data["results"]) == 10
@@ -397,13 +397,13 @@ def test_history_query_count_is_constant(as_user, org, leave_request, django_ass
 
 @pytest.mark.skipif(
     connection.vendor != "postgresql",
-    reason="SQLite ignores SELECT ... FOR UPDATE; runs on PostgreSQL, the default since Day 9.",
+    reason="SQLite ignores SELECT ... FOR UPDATE; runs on PostgreSQL, the default since Week 10.",
 )
 @pytest.mark.django_db(transaction=True)
 def test_two_managers_approving_at_once_only_one_wins(make_user, org, leave_workflow):
     """Report 4.3: the second approver waits for the row lock, then finds the
     request already APPROVED and gets an invalid-transition error. Both
-    managers are on alice's team; since Day 4 a manager from another team
+    managers are on alice's team; since Week 5 a manager from another team
     would be refused for that reason instead, and prove nothing about the lock."""
     from django.db import connections
 
@@ -435,11 +435,11 @@ def test_two_managers_approving_at_once_only_one_wins(make_user, org, leave_work
 
 @pytest.mark.skipif(
     connection.vendor != "postgresql",
-    reason="SQLite ignores SELECT ... FOR UPDATE; runs on PostgreSQL, the default since Day 9.",
+    reason="SQLite ignores SELECT ... FOR UPDATE; runs on PostgreSQL, the default since Week 10.",
 )
 @pytest.mark.django_db(transaction=True)
 def test_a_double_click_cannot_take_two_steps(make_user, org, expense_workflow):
-    """Day 9's four-eyes rule under a race: a finance manager (MANAGER +
+    """Week 10's four-eyes rule under a race: a finance manager (MANAGER +
     FINANCE) sends "approve" twice at once on a large claim. The second call
     waits for the row lock, finds the request at PENDING_FINANCE, which her
     FINANCE role could take, and must still be refused: the engine re-reads

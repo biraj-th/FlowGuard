@@ -1,12 +1,12 @@
-# FlowGuard Day 6 bug and error log
+# FlowGuard Week 7 bug and error log
 
-Every error, failure or surprise during Day 6, including the code review and refactor, with the real output, the cause and the fix. Nothing is invented. Items found by **reading the code** (no failing run) are labelled that way.
+Every error, failure or surprise during Week 7, including the code review and refactor, with the real output, the cause and the fix. Nothing is invented. Items found by **reading the code** (no failing run) are labelled that way.
 
 ## Summary
 
 | ID | Type | Found by | Status |
 |---|---|---|---|
-| CHANGE-01 | 5 Day 5 tests assumed the chain starts with the workflow | First test runs (by design) | Tests updated |
+| CHANGE-01 | 5 Week 6 tests assumed the chain starts with the workflow | First test runs (by design) | Tests updated |
 | **BUG-01** | **A new base class silently changed `User`'s Meta and asked for a migration** | `makemigrations --check` | **Fixed** |
 | **BUG-02** | **`seed_demo` wrote two entries per new user, one claiming a password change** | **Live run** | **Fixed; test + mutation M18** |
 | **BUG-03** | **Removing a role a user never held was logged as "removed"** | **Checking a claim while writing the docs** | **Fixed; test + mutation M19** |
@@ -16,7 +16,7 @@ Every error, failure or surprise during Day 6, including the code review and ref
 | LINT-01 | Long lines, 1 false-positive model warning | ruff | Fixed |
 | PERF-01 | Creating a user now costs 10 queries instead of 3; the suite runs 60 to 100% longer | Measurement | Accepted, see below |
 | ENV-01 | Sandbox database role name | Build environment | Not a project bug |
-| LATENT-01..12 | Design gaps | Review | Open, with target day |
+| LATENT-01..12 | Design gaps | Review | Open, with target week |
 
 The headline: both real audit bugs (BUG-02, BUG-03) made the log **say something false**: a password change that never happened, a role removal that never happened. A tamper-evident log that records false events is evidence against the wrong person. Neither was caught by the first set of tests; one came from the live run, the other from refusing to write an unverified sentence in the walkthrough.
 
@@ -24,9 +24,9 @@ The headline: both real audit bugs (BUG-02, BUG-03) made the log **say something
 
 ## A. Expected changes
 
-### CHANGE-01: Day 5 tests assumed the chain starts with the workflow
+### CHANGE-01: Week 6 tests assumed the chain starts with the workflow
 
-Since today, creating the `org` fixture's teams, roles and users writes about 19 entries **before** the workflow. Three Day 5 tests counted from entry 1:
+Since this week, creating the `org` fixture's teams, roles and users writes about 19 entries **before** the workflow. Three Week 6 tests counted from entry 1:
 
 ```
 E       AssertionError: assert [('role.creat...', None), ...] == [('workflow.c... <User: bob>)]
@@ -49,7 +49,7 @@ FAILED tests/test_audit.py::test_concurrent_first_entries_on_an_empty_chain
 
 **Fix:** the tests now look at the **last** entries, count relative to a starting point, or (empty-chain test) delete the account entries with plain SQL first. Every assertion about the chain itself (`assert_chain_intact`) still covers the whole chain.
 
-`scripts/smoke_day5.py` checked "entry 1 is seed_demo's workflow". I updated that line **before** the live run, because the cause was the same: entry 1 is now `role.created` (or `workflow.created` on a database older than today).
+`scripts/smoke_week6.py` checked "entry 1 is seed_demo's workflow". I updated that line **before** the live run, because the cause was the same: entry 1 is now `role.created` (or `workflow.created` on a database older than this week).
 
 ---
 
@@ -85,7 +85,7 @@ Migrations for 'accounts':
 
 alice was **created** a moment earlier (entry 11, with no team), then "changed": team set and "password changed". Every test passed, because the entries were technically correct.
 
-**Cause:** Day 1's `seed_demo` created each user with `get_or_create()` (one save, no password, no team), then set the password and team and saved again.
+**Cause:** Week 2's `seed_demo` created each user with `get_or_create()` (one save, no password, no team), then set the password and team and saved again.
 
 **Why it matters:** an auditor reading "password changed" right after creation would reasonably ask who reset it. The log was accurate about the code, and misleading about what happened.
 
@@ -136,14 +136,14 @@ The seed test read the **first** `user.created`, which is admin (no team), not a
 1 failed, 268 passed, 3 skipped in 9.17s
 ```
 
-Three re-runs passed. The failing test was `test_login_is_throttled_after_ten_attempts_per_minute`. **Cause:** the same shell had just run the live server with `LOGIN_THROTTLE_RATE=100/min` exported. With that variable, Day 5's code fails exactly the same way:
+Three re-runs passed. The failing test was `test_login_is_throttled_after_ten_attempts_per_minute`. **Cause:** the same shell had just run the live server with `LOGIN_THROTTLE_RATE=100/min` exported. With that variable, Week 6's code fails exactly the same way:
 
 ```
 FAILED tests/test_auth.py::test_login_is_throttled_after_ten_attempts_per_minute
 1 failed, 219 passed, 3 skipped in 5.81s
 ```
 
-So it was not a Day 6 regression. It was still a real weakness: **the suite depended on the developer's environment.** A `.env` with a different rate would make a correct project look broken.
+So it was not a Week 7 regression. It was still a real weakness: **the suite depended on the developer's environment.** A `.env` with a different rate would make a correct project look broken.
 
 **Fix:** the test pins the rate it tests (`monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, "login", "10/min")`). It now passes with the variable unset (14 passed) and with `100/min` (14 passed). The final clean-room run was done with the variable removed: `269 passed, 3 skipped`.
 
@@ -203,7 +203,7 @@ Planning the mutations showed that **no test checked that entry #1 points at the
 
 ### LINT-01: ruff
 
-Long lines (E501): 2 in application code and 12 in today's tests and demo script at the first count, plus a few that appeared while editing during the review; and the DJ008 warning above. All fixed. Final: no findings outside generated migrations.
+Long lines (E501): 2 in application code and 12 in this week's tests and demo script at the first count, plus a few that appeared while editing during the review; and the DJ008 warning above. All fixed. Final: no findings outside generated migrations.
 
 ---
 
@@ -211,7 +211,7 @@ Long lines (E501): 2 in application code and 12 in today's tests and demo script
 
 ### PERF-01: auditing accounts makes user creation and the tests slower
 
-| Measured | Day 5 | Day 6 |
+| Measured | Week 6 | Week 7 |
 |---|---|---|
 | Queries to create one user with 2 roles | 3 | **10** |
 | Queries to build the `org` test fixture (6 users, 3 teams, 4 roles) | 27 | **73** |
@@ -233,7 +233,7 @@ PostgreSQL:  BENCH n=10000: verify 0.18s = 18.5 us/entry
              BENCH n=100000: verify 1.64s = 16.4 us/entry
 ```
 
-Linear, as the report says (8.1): about **15 seconds per million entries**. A web worker with a 30-second timeout (Gunicorn's default, likely on Day 10) fails at roughly 2 million entries. LATENT-08.
+Linear, as the report says (8.1): about **15 seconds per million entries**. A web worker with a 30-second timeout (Gunicorn's default, likely in Week 11) fails at roughly 2 million entries. LATENT-08.
 
 ---
 
@@ -246,7 +246,7 @@ Linear, as the report says (8.1): about **15 seconds per million entries**. A we
 
 ## F. Latent issues (open)
 
-Full reasoning is in `day06_walkthrough.md`, "Where this design will fail".
+Full reasoning is in `week07_walkthrough.md`, "Where this design will fail".
 
 | ID | Issue | Fix by |
 |---|---|---|
@@ -255,21 +255,21 @@ Full reasoning is in `day06_walkthrough.md`, "Where this design will fail".
 | LATENT-03 | The hash has no secret key. Anyone who can write to the database and read this code can forge valid entries. An HMAC with a key held outside the database would require stealing that key too. | Your decision |
 | LATENT-04 | `QuerySet.update()`, `team.members.add()` (it uses `update()`), `bulk_create()`, `loaddata` and raw SQL change users without an entry (pinned by a test). Nothing in the project or the admin site uses them on users. | Accepted; recorded |
 | LATENT-05 | Changes to a **group's** permissions are not audited (only a user's groups and permissions). Django admin's own `LogEntry` table is not chained. | With LATENT-06 |
-| LATENT-06 | Workflow edits in the admin site are still not audited (Day 5 LATENT-02). | Your decision |
-| LATENT-07 | Deleting a role silently removes it from every transition, including those of locked workflows (a hole in Day 3's lock). Probe: `approve allowed_roles before=['MANAGER'] after=[]; workflow has requests: True`, so nobody can approve any more. It is now **audited** (`role.deleted`), not **prevented**. | Day 7 or 8 |
+| LATENT-06 | Workflow edits in the admin site are still not audited (Week 6 LATENT-02). | Your decision |
+| LATENT-07 | Deleting a role silently removes it from every transition, including those of locked workflows (a hole in Week 4's lock). Probe: `approve allowed_roles before=['MANAGER'] after=[]; workflow has requests: True`, so nobody can approve any more. It is now **audited** (`role.deleted`), not **prevented**. | Week 8 or 8 |
 | LATENT-08 | Verification takes about 15 s per million entries; an HTTP worker timeout ends it around 2 million. Use `manage.py verify_audit_chain` for big logs. | Future work: checkpoints (report 8.2) |
-| LATENT-09 | ADMIN reads, verifies **and** is recorded in the trail (Day 5 LATENT-05). | Your decision |
+| LATENT-09 | ADMIN reads, verifies **and** is recorded in the trail (Week 6 LATENT-05). | Your decision |
 | LATENT-10 | Usernames and team names stay in the log forever (emails and passwords do not). | Accepted (privacy note) |
-| LATENT-11 | Nobody is alerted when verification fails unless someone runs it. The command exits 1 for cron, but nothing schedules it yet. | Day 10 (deployment) |
-| LATENT-12 | An empty `LOGIN_THROTTLE_RATE=` in the environment breaks every login with a `ValueError` (Day 1 setting). | Day 10 (`.env`) |
+| LATENT-11 | Nobody is alerted when verification fails unless someone runs it. The command exits 1 for cron, but nothing schedules it yet. | Week 11 (deployment) |
+| LATENT-12 | An empty `LOGIN_THROTTLE_RATE=` in the environment breaks every login with a `ValueError` (Week 2 setting). | Week 11 (`.env`) |
 
-### Carried over from Day 5
+### Carried over from Week 6
 
 | From | Item | Status |
 |---|---|---|
-| Day 5 LATENT-01 | Role, team and user changes not audited | **Closed** (today's first step) |
-| Day 5 LATENT-02 | Workflow edits in the admin site not audited | Open, now Day 6 LATENT-06 |
-| Day 5 LATENT-03 | A complete rewrite is undetectable | Open, now pinned by a test (LATENT-01) |
-| Day 5 LATENT-04, 06, 07, 08, 10 | One chain lock, free text kept forever, `/api/audit/` unpaginated, SQLite "database is locked", PostgreSQL-only tests | Unchanged |
-| Day 5 LATENT-05 | ADMIN holds every key | Unchanged (LATENT-09) |
-| Day 5 LATENT-09 | The database user can still UPDATE/DELETE audit rows | Unchanged; today's demo is exactly that attack |
+| Week 6 LATENT-01 | Role, team and user changes not audited | **Closed** (this week's first step) |
+| Week 6 LATENT-02 | Workflow edits in the admin site not audited | Open, now Week 7 LATENT-06 |
+| Week 6 LATENT-03 | A complete rewrite is undetectable | Open, now pinned by a test (LATENT-01) |
+| Week 6 LATENT-04, 06, 07, 08, 10 | One chain lock, free text kept forever, `/api/audit/` unpaginated, SQLite "database is locked", PostgreSQL-only tests | Unchanged |
+| Week 6 LATENT-05 | ADMIN holds every key | Unchanged (LATENT-09) |
+| Week 6 LATENT-09 | The database user can still UPDATE/DELETE audit rows | Unchanged; this week's demo is exactly that attack |

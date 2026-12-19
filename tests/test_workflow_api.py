@@ -1,4 +1,4 @@
-"""Day 2: /api/workflows/."""
+"""Week 3: /api/workflows/."""
 
 import pytest
 
@@ -12,7 +12,7 @@ URL = "/api/workflows/"
 
 
 def test_admin_defines_leave_workflow_through_the_api(api_client, admin_user, leave_definition):
-    """Day 2 'done when', API route: real JWT login, then one POST."""
+    """Week 3 'done when', API route: real JWT login, then one POST."""
     access = login(api_client, "admin").data["access"]
     api_client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
 

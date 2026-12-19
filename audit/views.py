@@ -12,7 +12,7 @@ from .services import verify_chain
 
 class AuditEntryViewSet(viewsets.ReadOnlyModelViewSet):
     """
-    GET /api/audit/              every entry, in chain order (ADMIN role), paginated (Day 9)
+    GET /api/audit/              every entry, in chain order (ADMIN role), paginated (Week 10)
     GET /api/audit/{sequence}/   one entry, by its place in the chain
     GET /api/audit/verify/       recompute the chain, report the first break (FR10)
 

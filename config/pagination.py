@@ -1,4 +1,4 @@
-"""Pagination for every list endpoint (FR11, Day 9)."""
+"""Pagination for every list endpoint (FR11, Week 10)."""
 
 from rest_framework import pagination
 

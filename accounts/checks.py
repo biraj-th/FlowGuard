@@ -1,9 +1,9 @@
 """
-System check (Day 9): the PostgreSQL database must use UTF-8.
+System check (Week 10): the PostgreSQL database must use UTF-8.
 
 A database created as SQL_ASCII (the default of some server installs) stores
 English text fine and fails on the first name or comment in Devanagari or
-with an accent, with a 500 (day07_bugs ENV-01). Django runs database checks
+with an accent, with a 500 (week08_bugs ENV-01). Django runs database checks
 before `migrate` and on `manage.py check --database default`, so a wrong
 database is refused before it holds any data. It lives in the first local
 app because config/ is not an app; it concerns the whole project.

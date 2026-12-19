@@ -7,12 +7,12 @@ djangorestframework-simplejwt==5.5.1
 PyJWT==2.15.1
 python-dotenv==1.2.4
 
-# Day 9: PostgreSQL driver, OpenAPI documentation (report 5.1), filtering (FR11)
+# Week 10: PostgreSQL driver, OpenAPI documentation (report 5.1), filtering (FR11)
 psycopg[binary]==3.3.10
 drf-spectacular==0.30.0
 drf-spectacular-sidecar==2026.10.1   # Swagger UI files served locally, not from a CDN
 django-filter==26.2
 
-# Day 10: application server and static files in the container (report 7)
+# Week 11: application server and static files in the container (report 7)
 gunicorn==27.0.1                     # Linux/macOS only; on Windows use runserver
 whitenoise==6.12.0

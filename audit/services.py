@@ -1,12 +1,12 @@
 """
-Audit service (Day 5; SDLC report 4.4). Other apps write audit entries ONLY
+Audit service (Week 6; SDLC report 4.4). Other apps write audit entries ONLY
 through write_entry(), so the hash-chain logic lives in one place (5.2).
 
     hash(n)      = SHA-256 of canonical JSON [prev_hash, sequence, actor_id,
                    action, entity_type, entity_id, payload, timestamp]
     prev_hash(n) = hash(n - 1); the first entry uses GENESIS_HASH (64 zeros)
 
-verify_chain() (Day 6) walks the chain and reports the first broken link.
+verify_chain() (Week 7) walks the chain and reports the first broken link.
 """
 
 import hashlib
@@ -20,7 +20,7 @@ from .models import AuditEntry
 
 GENESIS_HASH = "0" * 64
 
-# One lock for the whole chain (day05_bugs BUG-01 explains why not a row lock).
+# One lock for the whole chain (week06_bugs BUG-01 explains why not a row lock).
 CHAIN_LOCK_ID = 0x464C4F57  # "FLOW"
 
 

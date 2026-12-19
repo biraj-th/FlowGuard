@@ -1,9 +1,9 @@
 """
-Day 2 smoke test against a RUNNING dev server (after `seed_demo`).
+Week 3 smoke test against a RUNNING dev server (after `seed_demo`).
 Standard library only; works on Windows, macOS and Linux.
 
     python manage.py runserver          # terminal 1
-    python scripts/smoke_day2.py        # terminal 2
+    python scripts/smoke_week3.py        # terminal 2
 
 It logs in as admin and as alice (demo password by default), then checks
 that the admin can define a workflow through the API and alice cannot.
@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 
 LEAVE = {
-    "description": "Half-day leave, defined by the Day 2 smoke script.",
+    "description": "Half-day leave, defined by the Week 3 smoke script.",
     "is_active": True,
     "states": [
         {"name": "DRAFT", "is_initial": True},
@@ -76,7 +76,7 @@ def main():
         tokens[user] = body["access"]
 
     status, body = call("GET", url, token=tokens["alice"])
-    names = [w["name"] for w in body["results"]] if status == 200 else []  # paginated since Day 9
+    names = [w["name"] for w in body["results"]] if status == 200 else []  # paginated since Week 10
     check("alice can list workflows and sees the seeded 'Leave approval'",
           status == 200 and "Leave approval" in names, f"HTTP {status}, {names}")
 

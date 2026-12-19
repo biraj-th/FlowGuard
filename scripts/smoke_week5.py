@@ -1,13 +1,13 @@
 """
-Day 4 smoke test against a RUNNING dev server (after `seed_demo`).
+Week 5 smoke test against a RUNNING dev server (after `seed_demo`).
 Standard library only; works on Windows, macOS and Linux.
 
     python manage.py runserver          # terminal 1
-    python scripts/smoke_day4.py        # terminal 2
+    python scripts/smoke_week5.py        # terminal 2
 
 Checks the object-level rules (team scope, drafts belong to their creator,
 no self-approval) and the request history endpoint. It also SHOWS, without
-failing, who may approve a manager's own request (ADMIN, since Day 5).
+failing, who may approve a manager's own request (ADMIN, since Week 6).
 """
 
 import argparse
@@ -64,7 +64,7 @@ def main():
 
     def create(user, title):
         _, workflows = get(user, "/workflows/")
-        leave = next(w for w in workflows["results"] if w["name"] == "Leave approval")  # paginated (Day 9)
+        leave = next(w for w in workflows["results"] if w["name"] == "Leave approval")  # paginated (Week 10)
         _, body = call("POST", f"{api}/requests/", {"workflow": leave["id"], "title": title}, token[user])
         return body["id"]
 
@@ -117,7 +117,7 @@ def main():
     check("bob is offered nothing on their own pending request",
           body.get("available_transitions") == [], str(body.get("available_transitions")))
     status, body = act("bob", own, "approve")
-    # Day 5: a manager's own request goes to ADMIN, so the role check refuses first.
+    # Week 6: a manager's own request goes to ADMIN, so the role check refuses first.
     check("bob approves their own request -> 403",
           status == 403, f"HTTP {status}: {body.get('detail')}")
 
@@ -126,11 +126,11 @@ def main():
     status, body = act("dave", sales, "approve")
     check("dave approves carol's request (own team) -> 200", status == 200, f"HTTP {status}")
 
-    # Day 4 gap, closed on Day 5 (ADMIN approves; see smoke_day5.py). Shown, not counted.
+    # Week 5 gap, closed in Week 6 (ADMIN approves; see smoke_week6.py). Shown, not counted.
     status_dave, _ = act("dave", own, "approve")
     status_frank, _ = act("frank", own, "approve")
     print(f"[INFO] bob's own request: dave -> HTTP {status_dave}, frank -> HTTP {status_frank};"
-          " since Day 5 ADMIN approves it.")
+          " since Week 6 ADMIN approves it.")
 
     print()
     print("All checks passed." if not failures else f"{failures} check(s) FAILED.")

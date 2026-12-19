@@ -1,5 +1,5 @@
 """
-Filters for GET /api/requests/ (FR11, Day 9): by status, workflow and date.
+Filters for GET /api/requests/ (FR11, Week 10): by status, workflow and date.
 
 They narrow the requests the caller may already see (visible_requests() in
 the view); they can never widen it. A well-formed value that names nothing

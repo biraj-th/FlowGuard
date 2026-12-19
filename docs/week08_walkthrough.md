@@ -1,12 +1,12 @@
-# FlowGuard Day 7 walkthrough: tests for permissions, transitions and tampering
+# FlowGuard Week 8 walkthrough: tests for permissions, transitions and tampering
 
 **Done when (from the plan):** about 15 to 20 tests pass.
 
-**Status: done and verified. That target was met on Day 3, so it measures nothing.** Today's work was to find out how strong the existing 272 tests really are, close the holes, and fold the duplicates into two tables that are the permission specification.
+**Status: done and verified. That target was met in Week 4, so it measures nothing.** This week's work was to find out how strong the existing 272 tests really are, close the holes, and fold the duplicates into two tables that are the permission specification.
 
 **Test results on the final, refactored code:**
 
-| Database | Day 6 suite (baseline) | Day 7 suite |
+| Database | Week 7 suite (baseline) | Week 8 suite |
 |---|---|---|
 | SQLite (project default) | 269 passed, 3 skipped | **249 passed, 3 skipped** |
 | PostgreSQL 16.15 (sandbox check, not a project change) | 272 passed | **252 passed** |
@@ -14,7 +14,7 @@
 
 **The numbers that matter:**
 
-| Measure | Day 6 suite | Day 7 suite |
+| Measure | Week 7 suite | Week 8 suite |
 |---|---|---|
 | Tests | 272 | **252** (65 removed as duplicates, 45 added, 7 moved) |
 | Deliberate breakages caught (`scripts/mutation_check.py`) | 33 of 44 | **44 of 44** |
@@ -23,7 +23,7 @@
 | Test code, non-blank lines | 1,941 | 1,972 (+1.6%) |
 | Application code changed | | **none** |
 
-**The finding that matters most:** the Day 6 suite never tested that a **finance manager** (MANAGER and FINANCE together, the example in report 3.1) cannot approve another team's leave. The code was right. But if someone had changed one argument in `perform_transition()` (judge all of the user's roles instead of the roles they act through), that person could approve any team's leave and all 272 tests would still have passed. It is now a cell in the action table.
+**The finding that matters most:** the Week 7 suite never tested that a **finance manager** (MANAGER and FINANCE together, the example in report 3.1) cannot approve another team's leave. The code was right. But if someone had changed one argument in `perform_transition()` (judge all of the user's roles instead of the roles they act through), that person could approve any team's leave and all 272 tests would still have passed. It is now a cell in the action table.
 
 Every output quoted below was captured during the real build on 13 Dec 2026.
 
@@ -31,7 +31,7 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 
 ## Contents
 
-1. [Decisions taken today (and how to reverse them)](#1-decisions-taken-today-and-how-to-reverse-them)
+1. [Decisions taken this week (and how to reverse them)](#1-decisions-taken-this-week-and-how-to-reverse-them)
 2. [Files added, changed and removed](#2-files-added-changed-and-removed)
 3. [Step 1: baseline](#step-1-baseline)
 4. [Step 2: coverage](#step-2-coverage)
@@ -46,24 +46,24 @@ Every output quoted below was captured during the real build on 13 Dec 2026.
 13. [Step 11: code review](#step-11-code-review)
 14. [Step 12: re-test](#step-12-re-test)
 15. [Traceability: report test cases to tests](#traceability-report-test-cases-to-tests)
-16. [How to verify Day 7 yourself](#how-to-verify-day-7-yourself)
+16. [How to verify Week 8 yourself](#how-to-verify-week-8-yourself)
 17. [Where this design will fail (tech-lead review)](#where-this-design-will-fail-tech-lead-review)
-18. [What Day 8 builds on](#what-day-8-builds-on)
+18. [What Week 9 builds on](#what-week-9-builds-on)
 
 ---
 
-## 1. Decisions taken today (and how to reverse them)
+## 1. Decisions taken this week (and how to reverse them)
 
 | # | Decision | Why | To reverse |
 |---|---|---|---|
 | D1 | **Test strength is measured by breaking the code, not by counting tests or lines covered** | Coverage says a line ran, not that a wrong result would fail a test. 96% coverage hid 11 untested rules. | Stop running `scripts/mutation_check.py` |
 | D2 | **Two tables are the permission specification** (`ROUTES`, `ACTION_TABLE` in `tests/test_permissions.py`) | Report 6.1 asks for "every forbidden role and action combination", NFR9 for "every permission rule". A table shows the whole policy on one screen and reports every wrong cell at once. | Go back to one test per rule |
 | D3 | **A new route fails the suite until it has a row in `ROUTES`** | Deny by default (NFR2) for the tests themselves: no endpoint ships without someone deciding who may use it. | Delete `test_every_api_route_has_an_access_rule` |
-| D4 | **A test is removed only if another test asserts everything it asserted**, and the breakage check must not drop | "Don't pad the count" works both ways: removing tests can also lose coverage. | Restore from Day 6 |
+| D4 | **A test is removed only if another test asserts everything it asserted**, and the breakage check must not drop | "Don't pad the count" works both ways: removing tests can also lose coverage. | Restore from Week 7 |
 | D5 | **The report's named test cases keep their own tests** (TC04, TC05, TC06, TC08 and others), even where a table cell covers them | They are the report's acceptance list (6.2). An examiner looks for `test_tc06`. The cost is about 25 lines. | Delete them; the tables still cover the rules |
-| D6 | **`test_tamper.py` and `test_audit_accounts.py` stay separate files** instead of joining `test_audit.py` | Report 5.2 lists four test files, but `test_audit.py` would grow to about 900 lines. Day 7's own goal names tampering. | Merge the files |
+| D6 | **`test_tamper.py` and `test_audit_accounts.py` stay separate files** instead of joining `test_audit.py` | Report 5.2 lists four test files, but `test_audit.py` would grow to about 900 lines. Week 8's own goal names tampering. | Merge the files |
 | D7 | **`test_history.py` merged into `test_transitions.py`** | History is written by `perform_transition()` in the same transaction; the report has no history test file. | Split it out again |
-| D8 | **Known gaps are pinned by tests that assert today's (bad) behaviour** | Nobody can claim in a report or a demo that the gap is closed. Fixing a gap makes its test fail, which forces the claim to be updated too. | Delete the `known_gap` and `known_limit` tests |
+| D8 | **Known gaps are pinned by tests that assert this week's (bad) behaviour** | Nobody can claim in a report or a demo that the gap is closed. Fixing a gap makes its test fail, which forces the claim to be updated too. | Delete the `known_gap` and `known_limit` tests |
 | D9 | **The breakage check ships in `scripts/`**, not just as numbers in these docs | So you can check the claim "44 of 44 caught" yourself instead of trusting it. | Delete the script |
 
 No application code changed: no model, view, serializer, service or setting. `makemigrations --check`: `No changes detected`.
@@ -78,7 +78,7 @@ No application code changed: no model, view, serializer, service or setting. `ma
 |---|---|
 | `.coveragerc` | Settings for `python -m pytest --cov`: which apps to measure, branches on, migrations left out |
 | `scripts/mutation_check.py` | 44 deliberate breakages; runs the suite against each, in a throwaway copy |
-| `docs/day07_walkthrough.md`, `docs/day07_bugs.md` | Today's docs |
+| `docs/week08_walkthrough.md`, `docs/week08_bugs.md` | This week's docs |
 
 **Changed**
 
@@ -94,7 +94,7 @@ No application code changed: no model, view, serializer, service or setting. `ma
 | `tests/test_workflow_definition.py` | 3 untested definition rules (25 to 28) |
 | `tests/test_workflow_models.py` | 2 untested admin-side transition rules (25 to 27) |
 | `tests/test_workflow_admin.py` | One long line wrapped (lint) |
-| `docs/PROJECT_STATE.md` | Day 7 section; snapshot refreshed |
+| `docs/PROJECT_STATE.md` | Week 8 section; snapshot refreshed |
 
 **Removed:** `tests/test_history.py` (21 tests: 6 moved to `test_transitions.py`, 15 covered by the tables or the lifecycle test; Step 9 lists each one).
 
@@ -102,7 +102,7 @@ No application code changed: no model, view, serializer, service or setting. `ma
 
 ## Step 1: baseline
 
-The Day 6 files, copied unchanged into a fresh virtual environment:
+The Week 7 files, copied unchanged into a fresh virtual environment:
 
 ```
 $ python -m pytest -q
@@ -114,9 +114,9 @@ $ python -m pytest -q --ds=settings_pg       # PostgreSQL 16.15, settings file o
 
 The 3 skips are the concurrency tests: SQLite takes one writer at a time and ignores `SELECT ... FOR UPDATE`, so they run only on PostgreSQL.
 
-The first PostgreSQL run actually failed one test. The sandbox database had been created with the `SQL_ASCII` encoding, which cannot store `é` in a `jsonb` column. Re-created as UTF-8, it passed. Not a project bug, but a Day 9/10 lesson (day07_bugs ENV-01).
+The first PostgreSQL run actually failed one test. The sandbox database had been created with the `SQL_ASCII` encoding, which cannot store `é` in a `jsonb` column. Re-created as UTF-8, it passed. Not a project bug, but a Week 10/11 lesson (week08_bugs ENV-01).
 
-**"About 15 to 20 tests pass"** was true on Day 3 (142 tests). So the question for today was not "how many" but "would these tests notice if a rule broke?"
+**"About 15 to 20 tests pass"** was true in Week 4 (142 tests). So the question for this week was not "how many" but "would these tests notice if a rule broke?"
 
 ---
 
@@ -144,7 +144,7 @@ skip_covered = True
 
 With that file in place, `python -m pytest --cov` needs no other arguments. `pytest-cov` is now in `requirements.txt`.
 
-**Day 6 suite, SQLite** (same configuration):
+**Week 7 suite, SQLite** (same configuration):
 
 ```
 Name                                        Stmts   Miss Branch BrPart  Cover   Missing
@@ -161,7 +161,7 @@ workflows/views.py                             62      2      4      0    97%   
 TOTAL                                        1061     31    230     13    96%
 ```
 
-**Day 7 suite, SQLite:**
+**Week 8 suite, SQLite:**
 
 ```
 accounts/admin.py                              30      3      0      0    90%   17, 21, 49
@@ -185,10 +185,10 @@ What is still not covered, and why it is left:
 
 | Lines | What | Why left |
 |---|---|---|
-| `accounts/admin.py` 17, 21, 49 | The member count and role list columns of the admin list pages for teams and users | No test ever opens those two list pages. Outside today's scope; recorded (day07_bugs LATENT-04) |
+| `accounts/admin.py` 17, 21, 49 | The member count and role list columns of the admin list pages for teams and users | No test ever opens those two list pages. Outside this week's scope; recorded (week08_bugs LATENT-04) |
 | `seed_demo.py` 66, 111, 123 | Messages printed by `seed_demo` | Wording only |
-| `config/asgi.py`, `wsgi.py`, `settings.py` 27, 45-50 | Server entry points; the "no secret key and DEBUG off" error | Run by a server, not by tests (Day 10) |
-| `conditions.py` 57-59 | `validate_condition()`, the field validator for conditions | Day 8 builds conditions |
+| `config/asgi.py`, `wsgi.py`, `settings.py` 27, 45-50 | Server entry points; the "no secret key and DEBUG off" error | Run by a server, not by tests (Week 11) |
+| `conditions.py` 57-59 | `validate_condition()`, the field validator for conditions | Week 9 builds conditions |
 | `services.py` 98 | "A workflow needs at least one state" | Removing that check changes only the message: an empty workflow is still refused, with "Exactly one state must be initial (found 0)" |
 
 **Coverage is not the claim.** 96% looked fine, and Step 3 found 11 rules no test would defend.
@@ -221,7 +221,7 @@ For each mutant it copies the project into a temporary folder (your files are ne
 | Routes | A1 to A9 | ADMIN-only routes, visibility on history and transition, verify, creation rights, inactive workflows, a 500 on creation, **a new route nobody listed**, PUT/PATCH on requests |
 | Which transitions may exist | D2 to D4, M1, M2 | Initial-and-final states, self-loops, duplicates, exits from final states |
 
-**Result on the Day 6 suite** (real output; the 33 caught lines are left out):
+**Result on the Week 7 suite** (real output; the 33 caught lines are left out):
 
 ```
 SURVIVED P11  engine judges ALL the user's roles, not the acting ones 269 passed, 3 skipped in 8.10s
@@ -246,7 +246,7 @@ What each survivor meant, and which new test now catches it:
 | **P11** | **A finance manager approves any team's leave.** FINANCE lets them *see* every request; the engine must judge them only as the MANAGER they act through. | Action table, `fiona` on alice's PENDING request |
 | **P16** | The same mistake in the action list: the button would be offered | Action table (action-list check) |
 | P14 | The action list offers a transition that leads into another workflow (corrupted rows) | `test_transition_pointing_into_another_workflow_is_never_used` now checks the list too |
-| T4 | A transition stops updating `updated_at`; Day 9's date filters would lie | The lifecycle test compares `updated_at` before and after |
+| T4 | A transition stops updating `updated_at`; Week 10's date filters would lie | The lifecycle test compares `updated_at` before and after |
 | A7 | Creating a request on a workflow that has become unusable is a 500 instead of a 400 | `test_known_gap_deleting_a_role_in_use_strands_its_requests` |
 | **A8** | **A new endpoint ships open to anyone**, as long as nobody writes a test for it | `test_every_api_route_has_an_access_rule` |
 | D2 | An initial-and-final state reaches the database check and becomes a 500 | Definition test `initial_and_final` |
@@ -254,7 +254,7 @@ What each survivor meant, and which new test now catches it:
 | D4 | A duplicate transition reaches the unique index and becomes a 500 | Definition test `duplicate_transition` |
 | M1, M2 | The same two rules, on the admin site's form | `test_transition_clean_refuses_impossible_moves` |
 
-**Result on the Day 7 suite:**
+**Result on the Week 8 suite:**
 
 ```
 44 of 44 mutants caught.
@@ -268,7 +268,7 @@ T9   PG: no row lock on the request                             CAUGHT  1 failed
 V7   PG: chain writers not serialised                           CAUGHT  2 failed, 250 passed in 15.50s
 ```
 
-None of the 11 survivors was a bug in the application. Every new test passed on the **unchanged** Day 6 code the first time it ran. Day 6 behaved correctly; nothing proved it would keep doing so.
+None of the 11 survivors was a bug in the application. Every new test passed on the **unchanged** Week 7 code the first time it ran. Week 7 behaved correctly; nothing proved it would keep doing so.
 
 ---
 
@@ -343,15 +343,15 @@ How to read it:
    - **Which methods a route offers:** a viewset route carries its methods in `view.actions` (`{"get": "list", "post": "create"}`); a plain view (login, `/api/me/`) offers a method by defining it (`dir(view.cls)` includes `post`).
    - **Format suffixes are skipped.** DRF also serves every route as `/api/requests.json`; those reach the same view with the same permissions.
 
-   **Why this test matters most:** mutant A8 adds a route with no permission check to the audit viewset. On the Day 6 suite all 269 tests passed. Now:
+   **Why this test matters most:** mutant A8 adds a route with no permission check to the audit viewset. On the Week 7 suite all 269 tests passed. Now:
 
    ```
    CAUGHT   A8   a new route ships with no access rule                   1 failed, 248 passed
    ```
 
-   The same test fails if someone adds PATCH to requests (mutant A9). It will fail on Day 9 when `/api/docs/` arrives, until its row says who may read it. That is intended.
+   The same test fails if someone adds PATCH to requests (mutant A9). It will fail in Week 10 when `/api/docs/` arrives, until its row says who may read it. That is intended.
 
-**A trap found while building it:** this test passed alone and failed in the full suite, with four extra routes such as `('HEAD', '/api/workflows/')`. DRF adds `"head"` to a viewset's `actions` the **first time** that viewset answers a GET (`rest_framework/viewsets.py`, line 105). So the answer depended on which tests ran first. The test now compares only the five methods it knows. Full story: day07_bugs BUG-01.
+**A trap found while building it:** this test passed alone and failed in the full suite, with four extra routes such as `('HEAD', '/api/workflows/')`. DRF adds `"head"` to a viewset's `actions` the **first time** that viewset answers a GET (`rest_framework/viewsets.py`, line 105). So the answer depended on which tests ran first. The test now compares only the five methods it knows. Full story: week08_bugs BUG-01.
 
 ---
 
@@ -396,7 +396,7 @@ ACTION_TABLE |= {
 
 How to read it:
 
-- **Two creators:** alice (an employee) and bob (a manager, so ADMIN reviews his request; decided after Day 4).
+- **Two creators:** alice (an employee) and bob (a manager, so ADMIN reviews his request; decided after Week 5).
 - **Four states each:** DRAFT, PENDING, APPROVED, REJECTED. That is 8 tests, one per (creator, state).
 - **Eight people each:** alice, bob, carol, dave, frank, **fiona**, admin, root. Anyone missing from a table cannot see that request and must get 404 for all three actions (alice cannot see her manager's request; carol, dave and root see neither).
 - **Two kinds of 403.** `ROLE` is the code `role_not_permitted` (you hold none of the allowed roles). `OBJECT` is `not_permitted_on_request` (right role, wrong request: someone else's draft, your own request, another team). Telling them apart matters: a client shows different messages, and a bug can turn one into the other.
@@ -449,7 +449,7 @@ Size: 8 tests, 192 actions and 64 detail reads, about 1.5 s on SQLite.
 
 This file is now about what a transition **does**; who may do it is in `test_permissions.py`.
 
-**The whole lifecycle over HTTP** (`test_full_leave_lifecycle_over_http`, report 6.1 "integration"). It replaces Day 3's happy-path test and goes further. With real JWT logins:
+**The whole lifecycle over HTTP** (`test_full_leave_lifecycle_over_http`, report 6.1 "integration"). It replaces Week 4's happy-path test and goes further. With real JWT logins:
 
 1. alice creates a request (201, DRAFT, offered `submit`), submits it with a comment, and is refused `approve` (`role_not_permitted`).
 2. bob approves it (APPROVED, final, nothing left to offer). `updated_at` must be later than after the submit (mutant T4).
@@ -459,7 +459,7 @@ This file is now about what a transition **does**; who may do it is in `test_per
 
 **Typed errors** (`test_refusals_raise_typed_errors`, 3 cases): the engine called as a plain function (report 6.1 "unit") raises `InvalidTransition`, `RoleNotPermitted` or `NotPermittedOnRequest`, each with its message. This replaced 4 older tests that each checked part of it.
 
-**TC16 for every step** (`test_tc16_a_failure_at_any_step_leaves_nothing_behind[history|audit]`): the history row and the audit entry are each made to fail in turn. Each time, the state, the history and the audit trail are all unchanged. Before today, the two halves lived in two files and each checked only part of the outcome.
+**TC16 for every step** (`test_tc16_a_failure_at_any_step_leaves_nothing_behind[history|audit]`): the history row and the audit entry are each made to fail in turn. Each time, the state, the history and the audit trail are all unchanged. Before this week, the two halves lived in two files and each checked only part of the outcome.
 
 ```python
 @pytest.mark.parametrize(
@@ -476,7 +476,7 @@ def test_tc16_a_failure_at_any_step_leaves_nothing_behind(org, leave_request, mo
 
 **The history tests from `test_history.py`**: one row per transition, history protects what it refers to, the admin site shows it read-only, and the query count stays constant.
 
-**A known gap, pinned** (`test_known_gap_deleting_a_role_in_use_strands_its_requests`): Day 6 found that deleting a role silently removes it from every transition. Today's test shows how bad that is:
+**A known gap, pinned** (`test_known_gap_deleting_a_role_in_use_strands_its_requests`): Week 7 found that deleting a role silently removes it from every transition. This week's test shows how bad that is:
 
 ```python
     perform_transition(leave_request, "submit", org.alice)
@@ -492,12 +492,12 @@ def test_tc16_a_failure_at_any_step_leaves_nothing_behind(org, leave_request, mo
 
 ## Step 7: what the chain cannot see, all three pinned
 
-Day 6 named three limits. Two had tests; the third was only shown in the live demo. All three are now tests in `test_tamper.py`, so nobody, including an examiner, is told more than is true:
+Week 7 named three limits. Two had tests; the third was only shown in the live demo. All three are now tests in `test_tamper.py`, so nobody, including an examiner, is told more than is true:
 
 | Limit | Test |
 |---|---|
-| Deleting the newest entries | `test_known_limit_removing_the_newest_entries_goes_unnoticed` (Day 6) |
-| Rewriting from any point with every hash recomputed | `test_known_limit_a_rewrite_with_every_hash_recomputed_goes_unnoticed` (Day 6) |
+| Deleting the newest entries | `test_known_limit_removing_the_newest_entries_goes_unnoticed` (Week 7) |
+| Rewriting from any point with every hash recomputed | `test_known_limit_a_rewrite_with_every_hash_recomputed_goes_unnoticed` (Week 7) |
 | **Changing a request directly in its own table** | `test_known_limit_editing_a_request_in_its_own_table_goes_unnoticed` (**new**) |
 
 ```python
@@ -511,7 +511,7 @@ def test_known_limit_editing_a_request_in_its_own_table_goes_unnoticed(trail, as
     assert logged.payload["to_state"] == "APPROVED"
 ```
 
-The API says REJECTED, the log says APPROVED, and verification says everything is fine. The evidence of tampering is there; nothing compares the two. That is Day 6's open decision 3 (a reconciliation check).
+The API says REJECTED, the log says APPROVED, and verification says everything is fine. The evidence of tampering is there; nothing compares the two. That is Week 7's open decision 3 (a reconciliation check).
 
 ---
 
@@ -566,9 +566,9 @@ Report 5.2 lists `test_auth.py`, `test_permissions.py`, `test_transitions.py` an
 | **`test_transitions.py`** | **23** | **Lifecycle, engine, history, one transaction (TC04, TC05, TC06, TC08, TC16), race** |
 | `test_audit.py` | 29 | The chain, its hash, append-only, the trail API (TC11) |
 | `test_tamper.py` | 24 | Verification and every tampering case, the three known limits (TC12, TC13, TC14) |
-| `test_audit_accounts.py` | 21 | Auditing of users, teams and roles (Day 6) |
+| `test_audit_accounts.py` | 21 | Auditing of users, teams and roles (Week 7) |
 | `test_accounts.py` | 12 | User model, roles, seed_demo |
-| `test_workflow_definition.py`, `_models.py`, `_api.py`, `_admin.py` | 28, 27, 7, 8 | Defining workflows (Day 2), which the report's list does not mention |
+| `test_workflow_definition.py`, `_models.py`, `_api.py`, `_admin.py` | 28, 27, 7, 8 | Defining workflows (Week 3), which the report's list does not mention |
 
 **Deviation (recorded in PROJECT_STATE, #19):** 11 files instead of 4. Merging into four would put about 900 lines in `test_audit.py` and leave the workflow-definition tests nowhere. The report's four names are kept for exactly the four concerns it names.
 
@@ -576,14 +576,14 @@ Report 5.2 lists `test_auth.py`, `test_permissions.py`, `test_transitions.py` an
 
 ## Step 11: code review
 
-Today's code is test code plus one script. The review pass on it:
+This week's code is test code plus one script. The review pass on it:
 
 | # | Finding | Change |
 |---|---|---|
 | 1 | My `client_for()` helper did exactly what `conftest.as_user()` already does (`as_user(None)` is anonymous) | Removed; the tables use `as_user` |
 | 2 | Route introspection built a set of method names by hand | `dir(view.cls)`: one expression |
 | 3 | Final-state rows were added by a `for` loop at module level, leaving `_creator` and `_final` behind as module variables | One `|=` with a comprehension |
-| 4 | `request_in()` used a loop with a two-part condition to decide which transitions to run | Two plain `if` statements. My first "shorter" version used `state.lower().removesuffix("d")`, which turns REJECTED into `rejecte`. Caught before it ran (day07_bugs BUG-03) |
+| 4 | `request_in()` used a loop with a two-part condition to decide which transitions to run | Two plain `if` statements. My first "shorter" version used `state.lower().removesuffix("d")`, which turns REJECTED into `rejecte`. Caught before it ran (week08_bugs BUG-03) |
 | 5 | `E, M, F, A` role aliases at module level, `A` unused | Removed |
 | 6 | The action table's columns were not aligned | Aligned, so it reads as a table |
 | 7 | `ruff format` would have made `scripts/mutation_check.py` go from 162 to **391** lines to fix long lines | Rejected; mutants grouped by file instead (the file name is no longer repeated on each line): **175 lines** |
@@ -597,7 +597,7 @@ Today's code is test code plus one script. The review pass on it:
 | `test_permissions.py` | 352 | 352 (−5, +5) |
 | `scripts/mutation_check.py` | 162 (first draft) | 175 (+13, lint-clean) |
 
-**Harsh read:** the review did not shorten anything. It removed 5 lines (a duplicate helper, an unused alias, a hand-built set) and added 5 (an explicit `ACTORS` tuple, a wrapped line, plain `if`s instead of a clever loop). The day's real reduction happened during the build: **20 fewer tests and 1 fewer file than Day 6, for 11 more rules defended**, at +31 lines of test code (+1.6%).
+**Harsh read:** the review did not shorten anything. It removed 5 lines (a duplicate helper, an unused alias, a hand-built set) and added 5 (an explicit `ACTORS` tuple, a wrapped line, plain `if`s instead of a clever loop). The week's real reduction happened during the build: **20 fewer tests and 1 fewer file than Week 7, for 11 more rules defended**, at +31 lines of test code (+1.6%).
 
 ### What was deliberately NOT shortened
 
@@ -621,7 +621,7 @@ Today's code is test code plus one script. The review pass on it:
 | `makemigrations --check` | No changes detected |
 | `ruff check --select F,E,W,B,UP,DJ,SIM,I --line-length 110 tests scripts/mutation_check.py` | All checks passed |
 | Clean-room (fresh venv, `requirements.txt` only, `LOGIN_THROTTLE_RATE` unset, `--cov`) | **249 passed, 3 skipped** |
-| Live smoke scripts and tamper demo | **Not re-run:** no application file changed since Day 6's passing run (checked with `diff -rq`) |
+| Live smoke scripts and tamper demo | **Not re-run:** no application file changed since Week 7's passing run (checked with `diff -rq`) |
 
 ---
 
@@ -637,7 +637,7 @@ Today's code is test code plus one script. The review pass on it:
 | TC06 | Manager approves own team's request | `test_transitions.py::test_tc06_manager_approves_request_from_own_team`; action table |
 | TC07 | Manager of another team, 404 | `test_permissions.py::test_tc07_manager_from_another_team_gets_404`; both tables |
 | TC08 | Approve an APPROVED request, 400 | `test_transitions.py::test_tc08_approving_an_approved_request_is_400`; action table, final states |
-| TC09, TC10 | Expense at or above the limit | **Not yet: Day 8** (conditions are refused with 501 until then) |
+| TC09, TC10 | Expense at or above the limit | **Not yet: Week 9** (conditions are refused with 501 until then) |
 | TC11 | One audit entry per transition | `test_audit.py::test_tc11_each_transition_creates_exactly_one_entry`; lifecycle test |
 | TC12 | Fresh chain verifies | `test_tamper.py::test_tc12_a_fresh_chain_verifies` |
 | TC13 | Edited entry reported | `test_tamper.py::test_tc13_editing_an_entry_is_reported_at_that_entry` (6 columns) |
@@ -650,7 +650,7 @@ Today's code is test code plus one script. The review pass on it:
 
 ---
 
-## How to verify Day 7 yourself
+## How to verify Week 8 yourself
 
 PowerShell, from the `FlowGuard` folder, with the venv active. Install the two new packages first:
 
@@ -689,29 +689,29 @@ To see the route rule work, add an action to `audit/views.py`:
 
 ## Where this design will fail (tech-lead review)
 
-1. **The mutants are hand-written by the person who wrote the tests.** 44 breakages find the holes I thought to look for. A mechanical tool (mutmut, cosmic-ray) generates hundreds of mutants from the code itself and would find the ones I did not. Not run: at about 9 s per suite run, 500 mutants take over 20 minutes on 4 cores. Worth one run before the final report (Day 11).
-2. **Both tables cover the leave workflow only.** Day 8 adds the expense workflow, with a FINANCE step and amount conditions. Nothing forces the action table to grow: the route table catches a new **route**, but nothing catches a new **workflow's** rules going untested. Day 8 must add an expense block to `ACTION_TABLE`, or the strongest test in the project will quietly describe a system that no longer exists.
+1. **The mutants are hand-written by the person who wrote the tests.** 44 breakages find the holes I thought to look for. A mechanical tool (mutmut, cosmic-ray) generates hundreds of mutants from the code itself and would find the ones I did not. Not run: at about 9 s per suite run, 500 mutants take over 20 minutes on 4 cores. Worth one run before the final report (Week 12).
+2. **Both tables cover the leave workflow only.** Week 9 adds the expense workflow, with a FINANCE step and amount conditions. Nothing forces the action table to grow: the route table catches a new **route**, but nothing catches a new **workflow's** rules going untested. Week 9 must add an expense block to `ACTION_TABLE`, or the strongest test in the project will quietly describe a system that no longer exists.
 3. **The route table checks status codes, not bodies.** A route that answers 200 but includes another team's data, or a serializer that starts returning a sensitive field, passes the table. Visibility is covered elsewhere (`test_visibility_matrix`, the action table's 404s); field leaks only for `/api/me/` (no password) and the trail's field list.
-4. **The PostgreSQL-only tests still skip on your machine.** The request row lock and the chain lock are defended only when someone runs the suite on PostgreSQL. Until Day 9, a regression in either one passes your local `pytest`.
+4. **The PostgreSQL-only tests still skip on your machine.** The request row lock and the chain lock are defended only when someone runs the suite on PostgreSQL. Until Week 10, a regression in either one passes your local `pytest`.
 5. **The tables use `force_authenticate`, not real tokens.** JWT handling is tested separately (`test_auth.py`, the lifecycle test). A bug that appears only with a real token (for example, a user loaded without their roles) would pass the tables.
-6. **The rollback trick assumes everything happens on one connection inside one transaction.** True today. Code that runs after commit (`transaction.on_commit`, a task queue for report 8.2's notifications) would never fire inside the tables and would need its own tests.
+6. **The rollback trick assumes everything happens on one connection inside one transaction.** True this week. Code that runs after commit (`transaction.on_commit`, a task queue for report 8.2's notifications) would never fire inside the tables and would need its own tests.
 7. **DRF serves every route twice** (`/api/requests/` and `/api/requests.json`). The table skips the suffixed copies because they reach the same view. A future view that behaves differently by format would not be covered.
 8. **The `known_gap` tests are a debt register, not a fix.** Three tests pass precisely because something is wrong: deleting a role strands requests, a request's table can be edited, the chain's tail can be cut. Each one is a decision waiting for you (below).
 
 ### Harsh truth
 
-The plan's Day 7 target ("about 15 to 20 tests") was met on Day 3, and the Day 6 suite of 272 tests looked thorough by every count. It still let a finance manager's cross-team approval, a new unprotected endpoint and three 500-errors through without a single failure. More tests did not fix that: today's suite is **smaller** (252) and catches all 44 breakages instead of 33. The count was never the measure. And 44 of 44 does not mean "fully tested". It means fully tested **against the 44 ways I thought of breaking it**.
+The plan's Week 8 target ("about 15 to 20 tests") was met in Week 4, and the Week 7 suite of 272 tests looked thorough by every count. It still let a finance manager's cross-team approval, a new unprotected endpoint and three 500-errors through without a single failure. More tests did not fix that: this week's suite is **smaller** (252) and catches all 44 breakages instead of 33. The count was never the measure. And 44 of 44 does not mean "fully tested". It means fully tested **against the 44 ways I thought of breaking it**.
 
 ### Decisions for you
 
-1. **Block deleting a role that a workflow uses** (Day 6 decision 4). Today's test shows it is worse than Day 6 said: even re-creating the role does not repair the workflow. Recommended **at the start of Day 8**, before the expense workflow adds FINANCE steps that a role deletion would strand in the same way. It is a small change (refuse the delete while any transition references the role, in the admin and in the model), and it will turn `test_known_gap_deleting_a_role_in_use_strands_its_requests` into a test of the refusal.
-2. **Run a mechanical mutation tool once** (point 1). Recommended for Day 11, as evidence for the report.
-3. Unchanged from Day 6: external anchor for `last_hash` (Day 10), keyed hash (HMAC), reconciliation check for requests (Day 11).
+1. **Block deleting a role that a workflow uses** (Week 7 decision 4). This week's test shows it is worse than Week 7 said: even re-creating the role does not repair the workflow. Recommended **at the start of Week 9**, before the expense workflow adds FINANCE steps that a role deletion would strand in the same way. It is a small change (refuse the delete while any transition references the role, in the admin and in the model), and it will turn `test_known_gap_deleting_a_role_in_use_strands_its_requests` into a test of the refusal.
+2. **Run a mechanical mutation tool once** (point 1). Recommended for Week 12, as evidence for the report.
+3. Unchanged from Week 7: external anchor for `last_hash` (Week 11), keyed hash (HMAC), reconciliation check for requests (Week 12).
 
 ---
 
-## What Day 8 builds on
+## What Week 9 builds on
 
-Day 8 in the plan: "Expense workflow with amount-based routing to finance; two workflows run without changes to the engine code" (TC09, TC10). `perform_transition()` currently answers 501 `conditions_not_supported_yet` for a conditional transition; `test_conditional_transitions_wait_for_day_8` pins that and must change. The action table should gain an expense block (employee's expense below and above the limit, the FINANCE step). The route table needs no change unless Day 8 adds a route.
+Week 9 in the plan (the SDLC report's Day 8): "Expense workflow with amount-based routing to finance; two workflows run without changes to the engine code" (TC09, TC10). `perform_transition()` currently answers 501 `conditions_not_supported_yet` for a conditional transition; `test_conditional_transitions_wait_for_day_8` pins that and must change. The action table should gain an expense block (employee's expense below and above the limit, the FINANCE step). The route table needs no change unless Week 9 adds a route.
 
-Day 8 starts only when you say **continue for day 8**.
+Week 9 starts only when you say **continue for week 9**.

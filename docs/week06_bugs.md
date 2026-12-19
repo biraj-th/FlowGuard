@@ -1,6 +1,6 @@
-# FlowGuard Day 5 bug and error log
+# FlowGuard Week 6 bug and error log
 
-Every error, failure or surprise during Day 5, including the code review and refactor, with the real output, the cause and the fix. Nothing is invented. Items found by **reading the code** (no failing run) are labelled that way.
+Every error, failure or surprise during Week 6, including the code review and refactor, with the real output, the cause and the fix. Nothing is invented. Items found by **reading the code** (no failing run) are labelled that way.
 
 ## Summary
 
@@ -10,14 +10,14 @@ Every error, failure or surprise during Day 5, including the code review and ref
 | **BUG-01** | **The report's chain lock lost 5 of 8 concurrent writers on PostgreSQL** | **PostgreSQL concurrency test** | **Fixed; 5/5 runs pass** |
 | BUG-02 | `bulk_update` refusal broke the test's transaction | Test run during refactor | Fixed in the test |
 | BUG-03 | Smoke script addressed audit entries by a number the API never shows | Reading my own script before running it | Fixed: entries looked up by `sequence` |
-| BUG-04 | Day 4 smoke script failed after the escalation change | Live run | Expectation updated |
+| BUG-04 | Week 5 smoke script failed after the escalation change | Live run | Expectation updated |
 | DESIGN-01 | The report's `\|\|` hash formula is ambiguous if taken literally | Reading the spec, before coding | Designed out; test pins it |
 | REVIEW-01..05 | Duplicated field list, double query work, duplicated checks | Code review | Fixed |
 | LINT-01 | 1 unused import, 7 long lines | ruff | Fixed |
 | ENV-01 | PostgreSQL sandbox, login throttle | Build environment | Not a project bug |
-| LATENT-01..10 | Design gaps | Review | Open, with target day |
+| LATENT-01..10 | Design gaps | Review | Open, with target week |
 
-The SQLite run was green from the start. As on Days 3 and 4, the most important finding (BUG-01) only appeared on PostgreSQL.
+The SQLite run was green from the start. As in Weeks 4 and 5, the most important finding (BUG-01) only appeared on PostgreSQL.
 
 ---
 
@@ -25,7 +25,7 @@ The SQLite run was green from the start. As on Days 3 and 4, the most important 
 
 ### CHANGE-01: four tests changed because of the ADMIN rule
 
-**Found:** first run after adding the rule decided after Day 4 (a manager's own request is reviewed by ADMIN). **These were predicted before the run.**
+**Found:** first run after adding the rule decided after Week 5 (a manager's own request is reviewed by ADMIN). **These were predicted before the run.**
 
 ```
 FAILED tests/test_history.py::test_history_query_count_is_constant - Failed: ...
@@ -97,7 +97,7 @@ mutation M17 (advisory lock removed):      2 failed (221 passed on the final sui
 
 **Deviation from the report:** recorded in `PROJECT_STATE.md` (#12). The report's goal ("entries are appended strictly one after another") is met; its mechanism is not used, because it does not meet that goal on PostgreSQL.
 
-**Lesson:** the same family as Day 3's BUG-04: PostgreSQL's re-check after a lock wait does not behave like "wait, then read the latest state". Three days running, the riskiest concurrency code passed SQLite and failed PostgreSQL.
+**Lesson:** the same family as Week 4's BUG-04: PostgreSQL's re-check after a lock wait does not behave like "wait, then read the latest state". Three weeks running, the riskiest concurrency code passed SQLite and failed PostgreSQL.
 
 ---
 
@@ -114,7 +114,7 @@ FAILED tests/test_audit.py::test_entries_cannot_be_changed_or_deleted_through_dj
 1 failed, 218 passed, 3 skipped in 5.60s
 ```
 
-**Cause:** the refusal **worked**. Django runs `bulk_update` inside its own `transaction.atomic(savepoint=False)`, so an exception there marks the surrounding transaction (the test's) as broken, and the next query fails. This is Day 3's BUG-02 again, with a different Django method.
+**Cause:** the refusal **worked**. Django runs `bulk_update` inside its own `transaction.atomic(savepoint=False)`, so an exception there marks the surrounding transaction (the test's) as broken, and the next query fails. This is Week 4's BUG-02 again, with a different Django method.
 
 **Fix:** each attempt runs in its own savepoint in the test: `with pytest.raises(AuditImmutableError), transaction.atomic():`.
 
@@ -122,7 +122,7 @@ FAILED tests/test_audit.py::test_entries_cannot_be_changed_or_deleted_through_dj
 
 ### BUG-03: the smoke script asked for entries by a number the API never shows
 
-**Found:** reading `scripts/smoke_day5.py` before its first run. **No failing run.**
+**Found:** reading `scripts/smoke_week6.py` before its first run. **No failing run.**
 
 The script built `PUT /api/audit/{sequence}/`, but the detail route used the database **id**, and the API output has no `id` field. In a fresh database id and sequence happen to be equal, so the check would have passed by luck and broken later.
 
@@ -130,21 +130,21 @@ The script built `PUT /api/audit/{sequence}/`, but the detail route used the dat
 
 ---
 
-### BUG-04: the Day 4 smoke script failed after today's rule change
+### BUG-04: the Week 5 smoke script failed after this week's rule change
 
 **Found:** the live run. **The test suite did not catch it**, because the suite had already been updated (CHANGE-01) and smoke scripts are not part of it.
 
 ```
-=== smoke_day4
+=== smoke_week5
 [FAIL] bob approves their own request -> 403 not_permitted_on_request  (HTTP 403: 'approve' requires one of these roles: ADMIN.)
 1 check(s) FAILED.
 ```
 
-**Cause:** the Day 4 script expected the Day 4 error code. Since today the step belongs to ADMIN, the role check answers first. Still a 403; the behaviour change is intended.
+**Cause:** the Week 5 script expected the Week 5 error code. Since this week the step belongs to ADMIN, the role check answers first. Still a 403; the behaviour change is intended.
 
-**Fix:** the check now asserts 403 only, with a comment, and the old `[GAP ]` line is now an `[INFO ]` line saying ADMIN approves since Day 5. Re-run: 14/14.
+**Fix:** the check now asserts 403 only, with a comment, and the old `[GAP ]` line is now an `[INFO ]` line saying ADMIN approves since Week 6. Re-run: 14/14.
 
-**Lesson:** smoke scripts are tests too, and nothing runs them automatically. Every day's live run re-runs all earlier scripts for this reason.
+**Lesson:** smoke scripts are tests too, and nothing runs them automatically. Every week's live run re-runs all earlier scripts for this reason.
 
 ---
 
@@ -169,16 +169,16 @@ The report writes `hash(n) = SHA256(prev_hash || sequence || actor_id || ...)`. 
 `workflow_problems()` built it to validate, then `definition_sha256()` built it again to fingerprint. Measured with Django's query counter:
 
 ```
-Day 4 final:          create_request = 10 queries
-Day 5 before review:  create_request = 17 queries
-Day 5 after review:   create_request = 14 queries
+Week 5 final:          create_request = 10 queries
+Week 6 before review:  create_request = 17 queries
+Week 6 after review:   create_request = 14 queries
 ```
 
-`workflow_problems()` now accepts a definition the caller already has. The remaining 4 over Day 4 are the audit write (latest entry, insert) and the savepoint pair of the new `@transaction.atomic`.
+`workflow_problems()` now accepts a definition the caller already has. The remaining 4 over Week 5 are the audit write (latest entry, insert) and the savepoint pair of the new `@transaction.atomic`.
 
 ### REVIEW-03: the ADMIN check written twice
 
-`IsAdminRole` (new) and `IsAdminRoleOrReadOnly` (Day 2) each tested "authenticated and holds ADMIN". `IsAdminRoleOrReadOnly` now extends `IsAdminRole` and only adds the read-only exception.
+`IsAdminRole` (new) and `IsAdminRoleOrReadOnly` (Week 3) each tested "authenticated and holds ADMIN". `IsAdminRoleOrReadOnly` now extends `IsAdminRole` and only adds the read-only exception.
 
 ### REVIEW-04: a signals module just to refuse deletes, and `update()` left open
 
@@ -187,46 +187,46 @@ The first version used a `pre_delete` signal in `audit/signals.py`, registered f
 ### REVIEW-05: smaller items
 
 - `hashlib` was imported in `workflows/services.py` only to hash a definition. Both apps now use `audit.services.sha256_json()`.
-- Audit admin: three permission methods became one method plus aliases (the Day 4 inline pattern).
+- Audit admin: three permission methods became one method plus aliases (the Week 5 inline pattern).
 - `write_entry`: two conditional expressions became one tuple: `sequence, prev_hash = (...) if last else (1, GENESIS_HASH)`.
 
 ### LINT-01: ruff
 
-`ruff check --select F,E,W,B,UP,DJ,SIM,I --line-length 110`: first pass found `F401` (unused `create_workflow` import in `tests/test_audit.py`) and 5 `E501` long lines; 2 more long lines came with the lookup change. All fixed. Final: `All checks passed!` on every file changed today.
+`ruff check --select F,E,W,B,UP,DJ,SIM,I --line-length 110`: first pass found `F401` (unused `create_workflow` import in `tests/test_audit.py`) and 5 `E501` long lines; 2 more long lines came with the lookup change. All fixed. Final: `All checks passed!` on every file changed this week.
 
 ---
 
 ## D. Environment notes (not project bugs)
 
-- The PostgreSQL check used the same sandbox as Day 4: local PostgreSQL 16.15 on port 54329 in `/tmp/pgfg4`, with a settings file outside the project. The project still uses SQLite until Day 9.
+- The PostgreSQL check used the same sandbox as Week 5: local PostgreSQL 16.15 on port 54329 in `/tmp/pgfg4`, with a settings file outside the project. The project still uses SQLite until Week 10.
 - Live run: the five smoke scripts make 19 logins (2 + 2 + 5 + 5 + 5), so the throttle was raised with `LOGIN_THROTTLE_RATE=100/min` in the environment. No project file changed.
-- Final re-check before writing the docs (final code, nothing changed): SQLite `220 passed, 3 skipped in 5.24s`; PostgreSQL `223 passed in 9.23s`; 18 of 18 mutations caught again; fresh live run 59 of 59 smoke checks (Day 2's script has 7 checks), 0 server 500s. While checking the walkthrough's claim that ADMIN gains nothing on an employee's request, I wrote a new test for it, then removed it: the Day 4 role-matrix case `admin-approve-403` already proves it (a mutation that escalates for every creator fails that case and 2 others).
+- Final re-check before writing the docs (final code, nothing changed): SQLite `220 passed, 3 skipped in 5.24s`; PostgreSQL `223 passed in 9.23s`; 18 of 18 mutations caught again; fresh live run 59 of 59 smoke checks (Week 3's script has 7 checks), 0 server 500s. While checking the walkthrough's claim that ADMIN gains nothing on an employee's request, I wrote a new test for it, then removed it: the Week 5 role-matrix case `admin-approve-403` already proves it (a mutation that escalates for every creator fails that case and 2 others).
 - The clean-room rebuild used a fresh venv from `requirements.txt` only. **No new dependency** was needed: hashing and JSON are Python's standard library (report 2.4).
 
 ---
 
 ## E. Latent issues (open)
 
-Full reasoning is in `day05_walkthrough.md`, "Where this design will fail".
+Full reasoning is in `week06_walkthrough.md`, "Where this design will fail".
 
 | ID | Issue | Fix by |
 |---|---|---|
-| LATENT-01 | **Role, team and user changes are not audited.** Granting someone ADMIN is the most security-relevant event in the system and leaves no entry. | Your decision; recommended as Day 6's first step |
+| LATENT-01 | **Role, team and user changes are not audited.** Granting someone ADMIN is the most security-relevant event in the system and leaves no entry. | Your decision; recommended as Week 7's first step |
 | LATENT-02 | Workflow edits and activation in the admin site are not audited. Partly covered: each request's entry fingerprints the rules it ran under. | With LATENT-01 |
 | LATENT-03 | A complete rewrite of the chain cannot be detected (report 4.4). | Future work: anchoring |
 | LATENT-04 | One lock for the whole chain: every audited action in the system commits one after another. | Fine at this scale; future work |
 | LATENT-05 | ADMIN defines workflows, approves managers' requests **and** reads the audit trail that records those approvals. | Your decision |
 | LATENT-06 | `title` and `comment` are free text, stored forever in an append-only log. | Your decision (privacy) |
-| LATENT-07 | `/api/audit/` is not paginated and grows forever. | Day 9 |
-| LATENT-08 | On SQLite, simultaneous writes can fail with "database is locked" (never a fork). | Day 9 (PostgreSQL) |
-| LATENT-09 | The database user can still `UPDATE` and `DELETE` audit rows; only Django refuses. | Day 9/10: revoke those privileges |
-| LATENT-10 | Both concurrency tests run on PostgreSQL only. | Day 9 |
+| LATENT-07 | `/api/audit/` is not paginated and grows forever. | Week 10 |
+| LATENT-08 | On SQLite, simultaneous writes can fail with "database is locked" (never a fork). | Week 10 (PostgreSQL) |
+| LATENT-09 | The database user can still `UPDATE` and `DELETE` audit rows; only Django refuses. | Week 10/11: revoke those privileges |
+| LATENT-10 | Both concurrency tests run on PostgreSQL only. | Week 10 |
 
-### Carried over from Day 4
+### Carried over from Week 5
 
 | From | Item | Status |
 |---|---|---|
-| Day 4 LATENT-01 | A team's only manager cannot get their own request approved | **Closed**: ADMIN reviews it |
-| Day 4 LATENT-03 | History does not record the acting team or roles | **Closed in the audit log**: `actor_team`, `acting_roles` |
-| Day 4 LATENT-07 | History is editable | **Covered**: each transition's entry is chained; Day 6 detects edits |
-| Day 4 LATENT-02, 04, 05, 06, 08, 09 | Teamless requests, `ROLE_SCOPE` in code, no withdraw, broad visibility, history paging, PostgreSQL-only tests | Unchanged |
+| Week 5 LATENT-01 | A team's only manager cannot get their own request approved | **Closed**: ADMIN reviews it |
+| Week 5 LATENT-03 | History does not record the acting team or roles | **Closed in the audit log**: `actor_team`, `acting_roles` |
+| Week 5 LATENT-07 | History is editable | **Covered**: each transition's entry is chained; Week 7 detects edits |
+| Week 5 LATENT-02, 04, 05, 06, 08, 09 | Teamless requests, `ROLE_SCOPE` in code, no withdraw, broad visibility, history paging, PostgreSQL-only tests | Unchanged |

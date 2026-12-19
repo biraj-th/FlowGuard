@@ -1,4 +1,4 @@
-# Lint rules pinned in the repository (Day 11), so `ruff check .` means the
+# Lint rules pinned in the repository (Week 12), so `ruff check .` means the
 # same thing on every machine and every ruff version: newer ruff releases
 # switch on more rules by default (ruff 0.17 reported 47 findings, mostly
 # RUF012 on Django's Meta classes, which is a false alarm there).

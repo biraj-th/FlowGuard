@@ -1,5 +1,5 @@
 """
-Workflow lock (Day 3): once any request uses a workflow, its states,
+Workflow lock (Week 4): once any request uses a workflow, its states,
 transitions and allowed roles are frozen, so requests in flight keep the rules
 they started under. To change a process in use, copy it (admin action "Copy as
 new workflow"), edit the copy, and deactivate the original.
@@ -9,7 +9,7 @@ sends signals: save(), delete(), QuerySet.delete() and m2m add/remove/set/clear.
 NOT covered: QuerySet.update() and raw SQL, which send no signals; only a
 database trigger could stop those.
 
-Day 8: a role that any transition allows cannot be deleted (guard_role_in_use).
+Week 9: a role that any transition allows cannot be deleted (guard_role_in_use).
 """
 
 from django.db.models import ProtectedError
@@ -54,7 +54,7 @@ def guard_role_in_use(sender, instance, **kwargs):
     """Deleting a role would silently remove it from every transition that
     allows it, and requests waiting on those transitions could never move
     again, not even after re-creating the role: the new row has a new id
-    (day07 FIND-01). Refused like an on_delete=PROTECT foreign key, for
+    (week08 FIND-01). Refused like an on_delete=PROTECT foreign key, for
     delete() and QuerySet.delete(); the admin lists the transitions instead
     (accounts/admin.py). Raw SQL is refused by the database's foreign key."""
     if used := transitions_allowing([instance]):

@@ -6,7 +6,7 @@ Transition conditions, stored as JSON on Transition.condition (SDLC report 4.2):
 `field` is "amount" (the Request.amount column) or "data.<key>" (a key of
 Request.data). `value` is a number, or text compared with == or != only.
 
-Day 2 validates the shape, so malformed rules are never stored. Day 8 adds:
+Week 3 validates the shape, so malformed rules are never stored. Week 9 adds:
 
     evaluate_condition(condition, request)  does this request meet it? (the engine, report 4.3)
     input_errors(conditions, request)       what a NEW request lacks for its routes to be judged
@@ -79,7 +79,7 @@ def validate_condition(condition) -> None:
         raise ValidationError(errors)
 
 
-# --- Evaluation (Day 8) ---------------------------------------------------------------
+# --- Evaluation (Week 9) ---------------------------------------------------------------
 
 
 def _read(field: str, request):

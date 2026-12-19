@@ -38,7 +38,7 @@ class WorkflowViewSet(
 
     There is deliberately no PUT/PATCH/DELETE (405). Editing the rules of a
     workflow that already has requests in flight changes those requests'
-    rules mid-way; see the Day 2 review for why that needs versioning first.
+    rules mid-way; see the Week 3 review for why that needs versioning first.
     """
 
     serializer_class = WorkflowSerializer
@@ -81,11 +81,11 @@ class RequestViewSet(
 ):
     """
     GET  /api/requests/                   requests the caller may see, paginated, filtered
-                                          by ?status=&workflow=&created_after=&created_before= (Day 9)
+                                          by ?status=&workflow=&created_after=&created_before= (Week 10)
     POST /api/requests/                   create one; it starts in the initial state
     GET  /api/requests/{id}/              one request, with available_transitions
     POST /api/requests/{id}/transition/   {"transition": "approve", "comment": "..."}
-    GET  /api/requests/{id}/history/      every transition it went through (Day 4)
+    GET  /api/requests/{id}/history/      every transition it went through (Week 5)
 
     No PUT/PATCH/DELETE (405): state changes ONLY through /transition/, so no
     client can send {"current_state": "APPROVED"} past the state machine (4.5).
@@ -100,7 +100,7 @@ class RequestViewSet(
 
     @cached_property
     def user_roles(self) -> set[str]:
-        # One roles query per HTTP request, shared by every row (Day 1 review 9).
+        # One roles query per HTTP request, shared by every row (Week 2 review 9).
         return self.request.user.role_names()
 
     def get_queryset(self):
@@ -108,8 +108,8 @@ class RequestViewSet(
             visible_requests(self.request.user, self.user_roles)
             .select_related("workflow", "current_state", "created_by")
             .prefetch_related(
-                "created_by__roles",  # escalation needs the creator's roles (Day 5)
-                "history",  # who has already acted: nobody reviews a request twice (Day 9)
+                "created_by__roles",  # escalation needs the creator's roles (Week 6)
+                "history",  # who has already acted: nobody reviews a request twice (Week 10)
                 Prefetch(
                     "current_state__outgoing",
                     queryset=Transition.objects.select_related("to_state").prefetch_related(

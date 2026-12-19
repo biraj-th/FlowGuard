@@ -1,6 +1,6 @@
-# FlowGuard Day 10 walkthrough: Docker Compose and README
+# FlowGuard Week 11 walkthrough: Docker Compose and README
 
-This explains every file, setting and command added on Day 10, in the final (reviewed) version, so you can study it and check it yourself. Day 10 in the SDLC report (5.3): **"Docker Compose and README"**, done when **"`docker compose up` runs the whole system."**
+This explains every file, setting and command added in Week 11, in the final (reviewed) version, so you can study it and check it yourself. Week 11 is Day 10 in the SDLC report's plan (5.3): **"Docker Compose and README"**, done when **"`docker compose up` runs the whole system."**
 
 Commands below are shown for a Linux or macOS shell. On Windows, use PowerShell or the Docker Desktop terminal; the `docker compose` commands are identical.
 
@@ -11,9 +11,9 @@ Commands below are shown for a Linux or macOS shell. On Windows, use PowerShell 
 | | |
 |---|---|
 | Done when | `docker compose up` runs the whole system |
-| Met? | **Yes.** From an empty database volume, `docker compose up --build` had Swagger UI answering in 8.5 s (9.4 s on the re-run after the review). The page rendered fully styled in headless Chromium: 3 static files, all 200, 14 operations, no console errors. The smoke scripts of Days 1 to 5 all passed against the containers, and so did the report's use case 3.4 (an 85,000 expense claim: alice submits, bob approves as manager, grace approves as finance; history shows the 3 steps; audit verification `valid: true`). |
-| Day 9 carry-overs closed | Swagger UI's styles and scripts are served with DEBUG off (WhiteNoise); production security settings exist (`DJANGO_HTTPS`); errors are logged under gunicorn; the README is written |
-| Tests | 335 passed on PostgreSQL (324 on Day 9, +11); 330 passed and 5 skipped on SQLite; the PostgreSQL suite also passed on Python 3.12 inside a container (the image's version); branch coverage 97% |
+| Met? | **Yes.** From an empty database volume, `docker compose up --build` had Swagger UI answering in 8.5 s (9.4 s on the re-run after the review). The page rendered fully styled in headless Chromium: 3 static files, all 200, 14 operations, no console errors. The smoke scripts of Weeks 2 to 6 all passed against the containers, and so did the report's use case 3.4 (an 85,000 expense claim: alice submits, bob approves as manager, grace approves as finance; history shows the 3 steps; audit verification `valid: true`). |
+| Week 10 carry-overs closed | Swagger UI's styles and scripts are served with DEBUG off (WhiteNoise); production security settings exist (`DJANGO_HTTPS`); errors are logged under gunicorn; the README is written |
+| Tests | 335 passed on PostgreSQL (324 in Week 10, +11); 330 passed and 5 skipped on SQLite; the PostgreSQL suite also passed on Python 3.12 inside a container (the image's version); branch coverage 97% |
 | Mutation check | 81 of 81 caught (69 old, 12 new) |
 | Code review | 215 code lines added during the build, 189 after the review (−12%) |
 
@@ -111,7 +111,7 @@ CMD ["gunicorn", "config.wsgi", "--bind", "0.0.0.0:8000", "--workers", "1", "--t
 - `ENTRYPOINT` always runs; `CMD` is the default argument list it receives. `docker compose exec web python manage.py ...` bypasses both (it starts a new process in the running container).
 - `sh /app/docker/entrypoint.sh` instead of running the script directly: a script copied from Windows may lose its "executable" flag, and `sh` does not need it.
 - **gunicorn** is the application server (report 7). `config.wsgi` is the module holding Django's WSGI `application`. `--bind 0.0.0.0:8000`: listen on every network interface of the container (`127.0.0.1` would be unreachable from outside the container).
-- **`--workers 1 --threads 4`: one process with four threads.** This is a deliberate trade-off. The login limit (10 attempts a minute, Day 1) is counted in Django's default cache, which lives in the memory of one process. With 2 processes, each would count separately: 20 attempts a minute. One process with threads keeps the limit exact while still handling 4 requests at a time. Password hashing (PBKDF2) runs in C and releases Python's lock, so logins on different threads run in parallel. Each thread keeps one database connection (`CONN_MAX_AGE=60`), so at most 4 connections out of PostgreSQL's 100: this answers Day 9's open item "connections per worker". Pinned by `test_image_runs_one_process_as_a_non_root_user` and mutant K11.
+- **`--workers 1 --threads 4`: one process with four threads.** This is a deliberate trade-off. The login limit (10 attempts a minute, Week 2) is counted in Django's default cache, which lives in the memory of one process. With 2 processes, each would count separately: 20 attempts a minute. One process with threads keeps the limit exact while still handling 4 requests at a time. Password hashing (PBKDF2) runs in C and releases Python's lock, so logins on different threads run in parallel. Each thread keeps one database connection (`CONN_MAX_AGE=60`), so at most 4 connections out of PostgreSQL's 100: this answers Week 10's open item "connections per worker". Pinned by `test_image_runs_one_process_as_a_non_root_user` and mutant K11.
 - `--access-logfile -`: one log line per request, to the container's output.
 - `--no-control-socket`: see bugs BUG-01.
 
@@ -143,7 +143,7 @@ Two services and one volume.
 image: postgres:16-alpine
 ```
 
-The official PostgreSQL 16 image (16, as on Day 9), Alpine-based because it is smaller: 435 MB against 667 MB for the Debian-based `postgres:16`, measured here. The price is text sorting (bug log, latent issue 7).
+The official PostgreSQL 16 image (16, as in Week 10), Alpine-based because it is smaller: 435 MB against 667 MB for the Debian-based `postgres:16`, measured here. The price is text sorting (bug log, latent issue 7).
 
 ```yaml
 environment:
@@ -228,8 +228,8 @@ exec "$@"
 ```
 
 - `set -e`: stop at the first failing command. If `migrate` fails, the server must not start on a half-migrated database.
-- `migrate --noinput`: apply any new migrations; never stop to ask a question. Before migrating, Django runs the database checks, including Day 9's UTF-8 check (`flowguard.E001`).
-- `seed_demo`: report 7 says the container creates the demo data at start-up. It is idempotent (Day 1), and with DEBUG off it refuses to run without `DEMO_PASSWORD` (Day 1), which Compose guarantees.
+- `migrate --noinput`: apply any new migrations; never stop to ask a question. Before migrating, Django runs the database checks, including Week 10's UTF-8 check (`flowguard.E001`).
+- `seed_demo`: report 7 says the container creates the demo data at start-up. It is idempotent (Week 2), and with DEBUG off it refuses to run without `DEMO_PASSWORD` (Week 2), which Compose guarantees.
 - `exec "$@"`: `$@` is the `CMD` (gunicorn ...). `exec` replaces the shell with gunicorn instead of starting it as a child. That makes gunicorn process number 1 in the container, so `docker compose stop` sends its stop signal to gunicorn, which finishes the requests in progress. Without `exec`, the signal would reach `sh`, which ignores it, and Docker would kill everything after 10 seconds.
 
 ### 3.5 `docker/postgres/10-create-app-user.sql` (new)
@@ -245,9 +245,9 @@ CREATE DATABASE :"app_db" OWNER :"app_user" ENCODING 'UTF8' TEMPLATE template0;
 
 - `\getenv` (psql 15 and later) copies an environment variable into a psql variable.
 - `:"name"` inserts a variable as a quoted identifier and `:'name'` as a quoted string. psql does the quoting, so a password containing `'` cannot break out of the statement (no SQL injection from `.env`).
-- `CREATE ROLE ... LOGIN`: a user that can log in and has no other right. **Not a superuser:** a PostgreSQL superuser can run shell commands on the database server (`COPY ... TO PROGRAM`). Checked as the FlowGuard user: `ERROR: permission denied to COPY to or from an external program`. **No `CREATEDB`:** the server never needs it; only the test suite does, and the tests do not run against this database (Day 9's open item).
+- `CREATE ROLE ... LOGIN`: a user that can log in and has no other right. **Not a superuser:** a PostgreSQL superuser can run shell commands on the database server (`COPY ... TO PROGRAM`). Checked as the FlowGuard user: `ERROR: permission denied to COPY to or from an external program`. **No `CREATEDB`:** the server never needs it; only the test suite does, and the tests do not run against this database (Week 10's open item).
 - `OWNER`: FlowGuard's user owns its database, so `migrate` can create tables in it.
-- `ENCODING 'UTF8' TEMPLATE template0`: the same creation command as Day 9's setup instructions; Day 9's check refuses anything else. Checked: `flowguard|UTF8|en_US.utf8`.
+- `ENCODING 'UTF8' TEMPLATE template0`: the same creation command as Week 10's setup instructions; Week 10's check refuses anything else. Checked: `flowguard|UTF8|en_US.utf8`.
 
 Why SQL and not a shell script: SQL survives Windows line endings (bugs FAIL-04), and it needs no "executable" flag.
 
@@ -273,7 +273,7 @@ if not DEBUG and len(SECRET_KEY) < 50:
 SECRET_KEY = SECRET_KEY or "django-insecure-dev-only-change-me"
 ```
 
-The secret key signs every JWT (Day 1). Anyone who knows it can write themselves a token for `admin`. Before today, any non-empty key was accepted with DEBUG off, including `.env.example`'s `replace-me-with-a-long-random-string`, which is public on GitHub. Now, with DEBUG off, a key under 50 characters stops the project at start-up. 50 is the length below which Django's own deployment check calls a key weak (`security.W009`). `secrets.token_urlsafe(50)` gives 67 characters. With DEBUG on, nothing changes: an empty key still gets the development fallback.
+The secret key signs every JWT (Week 2). Anyone who knows it can write themselves a token for `admin`. Before this week, any non-empty key was accepted with DEBUG off, including `.env.example`'s `replace-me-with-a-long-random-string`, which is public on GitHub. Now, with DEBUG off, a key under 50 characters stops the project at start-up. 50 is the length below which Django's own deployment check calls a key weak (`security.W009`). `secrets.token_urlsafe(50)` gives 67 characters. With DEBUG on, nothing changes: an empty key still gets the development fallback.
 
 **HTTPS switch**
 
@@ -310,7 +310,7 @@ What `manage.py check --deploy` says, with DEBUG off (pinned by `test_deploy_che
 "whitenoise.middleware.WhiteNoiseMiddleware",
 ```
 
-On Day 9, `runserver` served `/static/` because DEBUG was on. gunicorn serves nothing but Django, and Django does not serve static files with DEBUG off. So in the container, `/api/docs/` would have loaded its HTML and none of its JavaScript or CSS: a blank page (day09_bugs FIND-01). WhiteNoise is a middleware that answers `/static/...` requests itself, from `STATIC_ROOT`, before Django's URL routing. It goes right after `SecurityMiddleware` so that static files still get the security headers. The alternative, an nginx container in front, would be a third container that report 7 does not have.
+In Week 10, `runserver` served `/static/` because DEBUG was on. gunicorn serves nothing but Django, and Django does not serve static files with DEBUG off. So in the container, `/api/docs/` would have loaded its HTML and none of its JavaScript or CSS: a blank page (week10_bugs FIND-01). WhiteNoise is a middleware that answers `/static/...` requests itself, from `STATIC_ROOT`, before Django's URL routing. It goes right after `SecurityMiddleware` so that static files still get the security headers. The alternative, an nginx container in front, would be a third container that report 7 does not have.
 
 ```python
 STORAGES = {
@@ -340,11 +340,11 @@ Django's default logging prints errors to the console **only when DEBUG is on**,
 path("", RedirectView.as_view(pattern_name="docs")),
 ```
 
-`http://localhost:8000/` used to be a 404 page. It now redirects to `/api/docs/` (by the URL's name, so it follows if the path changes). Report 7 puts a demo client at the site root; the DAY1 notes plan that client for Day 11. `RedirectView` answers **302 (temporary)** by default, on purpose: browsers remember a 301 (permanent) redirect, and would keep jumping to `/api/docs/` after Day 11 puts the client there. Not under `/api/`, so the ROUTES table (Day 7) does not need a row; `test_the_site_root_opens_the_api_docs` and mutant K7 cover it.
+`http://localhost:8000/` used to be a 404 page. It now redirects to `/api/docs/` (by the URL's name, so it follows if the path changes). Report 7 puts a demo client at the site root; the Week 2 notes plan that client for Week 12. `RedirectView` answers **302 (temporary)** by default, on purpose: browsers remember a 301 (permanent) redirect, and would keep jumping to `/api/docs/` after Week 12 puts the client there. Not under `/api/`, so the ROUTES table (Week 8) does not need a row; `test_the_site_root_opens_the_api_docs` and mutant K7 cover it.
 
 ### 3.9 `requirements.txt` split into two files
 
-- `requirements.txt`: what the server needs to run. Added `gunicorn==27.0.1` and `whitenoise==6.12.0` (the latest releases on PyPI today; both require Python 3.10 or newer). The Docker image installs only this file.
+- `requirements.txt`: what the server needs to run. Added `gunicorn==27.0.1` and `whitenoise==6.12.0` (the latest releases on PyPI this week; both require Python 3.10 or newer). The Docker image installs only this file.
 - `requirements-dev.txt` (new): `-r requirements.txt` (everything above) plus pytest, pytest-django, pytest-cov and coverage.
 
 **What changes for you:** set up a local environment with `pip install -r requirements-dev.txt` from now on. `requirements.txt` alone no longer has pytest. gunicorn installs on Windows but cannot run there (it needs Unix process features); use `runserver` locally.
@@ -364,7 +364,7 @@ Now serves both `runserver` and Docker. New entries: `POSTGRES_SUPERUSER_PASSWOR
 
 ### 3.12 `README.md` (written; it was empty)
 
-What FlowGuard is; Docker quick start (4 values to set, one command, the two URLs); the demo users; a Swagger UI walk through report 3.4's expense case; everyday Docker commands; running without Docker; tests; the API table; both workflows; every configuration variable; **"Before putting it on a real server"** (HTTPS, the demo seed, the public schema, the audit chain's limits, the database user, one process); a troubleshooting table built from the failures reproduced today.
+What FlowGuard is; Docker quick start (4 values to set, one command, the two URLs); the demo users; a Swagger UI walk through report 3.4's expense case; everyday Docker commands; running without Docker; tests; the API table; both workflows; every configuration variable; **"Before putting it on a real server"** (HTTPS, the demo seed, the public schema, the audit chain's limits, the database user, one process); a troubleshooting table built from the failures reproduced this week.
 
 ---
 
@@ -374,7 +374,7 @@ None of these needs Docker; they check what the image relies on.
 
 | Test | What it proves | Mutant |
 |---|---|---|
-| `test_swagger_ui_and_admin_styles_are_served_with_debug_off` | `collectstatic` into a temporary folder, DEBUG off (as in the container), then the 4 files `/api/docs/` loads plus the admin's CSS all answer 200, and the bundle is sent gzipped. **The Day 9 carry-over, closed** | K1, K2 |
+| `test_swagger_ui_and_admin_styles_are_served_with_debug_off` | `collectstatic` into a temporary folder, DEBUG off (as in the container), then the 4 files `/api/docs/` loads plus the admin's CSS all answer 200, and the bundle is sent gzipped. **The Week 10 carry-over, closed** | K1, K2 |
 | `test_the_site_root_opens_the_api_docs` | `/` answers 302 to `/api/docs/` | K7 |
 | `test_deploy_check[True-warnings0]` | behind HTTPS, `check --deploy` reports nothing | K4, K5 |
 | `test_deploy_check[False-warnings1]` | on plain HTTP, exactly W004, W008, W012, W016 | |
@@ -388,12 +388,12 @@ None of these needs Docker; they check what the image relies on.
 
 ---
 
-## 5. Commands run today
+## 5. Commands run this week
 
 ### Baseline (before any change)
 
 ```
-python -m pytest -q          ->  324 passed in 41.17s      (PostgreSQL 16, Day 9's result)
+python -m pytest -q          ->  324 passed in 41.17s      (PostgreSQL 16, Week 10's result)
 ```
 
 ### Build, then the first test run
@@ -442,7 +442,7 @@ Then, against the running containers:
 
 | Check | Result |
 |---|---|
-| `scripts/smoke_day1.py` to `smoke_day5.py --password <DEMO_PASSWORD>` | all 5: `All checks passed.` (a minute apart: FAIL-06) |
+| `scripts/smoke_week2.py` to `smoke_week6.py --password <DEMO_PASSWORD>` | all 5: `All checks passed.` (a minute apart: FAIL-06) |
 | Report 3.4: 85,000 expense, title `Conference trip ₹ नेपाल` | create 201 DRAFT; alice submit → PENDING_MANAGER; bob approve → PENDING_FINANCE; grace approve → APPROVED; history 3 rows; `verify` → `valid: true, checked: 51` |
 | `docker compose exec web python manage.py verify_audit_chain` | `Audit chain intact: 51 entries`, exit 0 |
 | `docker compose exec web id` | `uid=10001(flowguard)` |
@@ -452,7 +452,7 @@ Then, against the running containers:
 | From an empty volume: `down -v`, `up --build` | `/api/docs/` 200 after 8.5 s |
 | The whole suite on Python 3.12 in a container | `334 passed in 48.25s` (before the 11th deployment test existed) |
 
-Headless Chromium on `http://127.0.0.1:8000/`: redirected to `/api/docs/`, title `FlowGuard API 1.0.0 OAS 3.0`, 14 operations, 3 static files all 200, no failed requests, no console errors. Screenshot: `screenshots/day10_docker_api_docs.png` in the project files (not in the repository).
+Headless Chromium on `http://127.0.0.1:8000/`: redirected to `/api/docs/`, title `FlowGuard API 1.0.0 OAS 3.0`, 14 operations, 3 static files all 200, no failed requests, no console errors. Screenshot: `screenshots/week11_docker_api_docs.png` in the project files (not in the repository).
 
 ---
 
@@ -461,22 +461,22 @@ Headless Chromium on `http://127.0.0.1:8000/`: redirected to `/api/docs/`, title
 | Check | Result |
 |---|---|
 | `python -m pytest --cov` (PostgreSQL) | **335 passed**, branch coverage 97% (24 lines missed; `config/settings.py` 87%: the SQLite branch and the line that raises for a weak key, which runs in a separate process) |
-| `DATABASE=sqlite python -m pytest` | **330 passed, 5 skipped** (the same 5 PostgreSQL-only tests as Day 9) |
+| `DATABASE=sqlite python -m pytest` | **330 passed, 5 skipped** (the same 5 PostgreSQL-only tests as Week 10) |
 | `tests/test_deployment.py -W error::ResourceWarning` | 11 passed, no warnings (BUG-04) |
 | `makemigrations --check` | No changes detected |
 | `spectacular --validate --fail-on-warn` | exit 0 |
 | `manage.py check` | no issues |
 | ruff on `config/` and `tests/test_deployment.py` | All checks passed |
-| Fresh Docker run (`down -v`, `up --build`) | `/api/docs/` 200 after 9.4 s; all 8 URLs as above; smoke Days 1 to 5 pass; the 85,000 expense flow passes; `verify` valid |
+| Fresh Docker run (`down -v`, `up --build`) | `/api/docs/` 200 after 9.4 s; all 8 URLs as above; smoke Weeks 2 to 6 pass; the 85,000 expense flow passes; `verify` valid |
 | Mutation check | 81 of 81 caught (section 8) |
 
 ---
 
 ## 7. Code review: what was shortened and why
 
-Code lines (no blank lines, comments or docstrings) in the files touched today:
+Code lines (no blank lines, comments or docstrings) in the files touched this week:
 
-| File | End of Day 9 | After build | After review |
+| File | End of Week 10 | After build | After review |
 |---|---|---|---|
 | `Dockerfile` | – | 18 | 18 |
 | `docker-compose.yml` | – | 34 | 34 |
@@ -501,16 +501,16 @@ What the review changed:
 5. **Fixed a leak**: the static test now closes its responses (BUG-04).
 6. **`useradd` got its own `RUN`** next to `USER`, instead of hiding at the end of the `collectstatic` step.
 
-The settings did not get shorter; each Day 10 line there is a setting Django needs, and the comments say why a value was chosen, which is the part a reviewer would otherwise ask about.
+The settings did not get shorter; each Week 11 line there is a setting Django needs, and the comments say why a value was chosen, which is the part a reviewer would otherwise ask about.
 
 ---
 
 ## 8. Mutation check
 
-**81 of 81 mutants caught** (`python scripts/mutation_check.py`, exit status 0; about 7 minutes, with Docker running alongside): the 69 from Days 7 to 9, all still applying to today's code, plus 12 new:
+**81 of 81 mutants caught** (`python scripts/mutation_check.py`, exit status 0; about 7 minutes, with Docker running alongside): the 69 from Weeks 8 to 10, all still applying to this week's code, plus 12 new:
 
 ```
-CAUGHT   K1   nothing serves /static/ under gunicorn (day09 FIND-01)  1 failed, 329 passed, 5 skipped
+CAUGHT   K1   nothing serves /static/ under gunicorn (week10 FIND-01)  1 failed, 329 passed, 5 skipped
 CAUGHT   K2   static files are not compressed                         1 failed, 329 passed, 5 skipped
 CAUGHT   K3   a short secret key is accepted with DEBUG off           2 failed, 328 passed, 5 skipped
 CAUGHT   K4   the CSRF cookie travels over plain HTTP behind HTTPS    1 failed, 329 passed, 5 skipped
@@ -526,11 +526,11 @@ CAUGHT   K12  CRLF line endings (a Windows checkout)                  1 failed, 
 
 K3 breaks 2 tests, not 3: the old rule ("refuse an empty key") still refuses the empty key.
 
-The 12 new mutants (K1 to K12) each break one Day 10 decision; the table in section 4 shows which test catches each. Mutants run on copies of the project, so they cover the Compose file, the Dockerfile and the entrypoint as text, not a running container. That the containers actually start is shown only by the Docker runs in section 5.
+The 12 new mutants (K1 to K12) each break one Week 11 decision; the table in section 4 shows which test catches each. Mutants run on copies of the project, so they cover the Compose file, the Dockerfile and the entrypoint as text, not a running container. That the containers actually start is shown only by the Docker runs in section 5.
 
 ---
 
-## 9. Decisions made today
+## 9. Decisions made this week
 
 New deviations from the SDLC report (to be added to PROJECT_STATE.md):
 
@@ -546,23 +546,23 @@ New deviations from the SDLC report (to be added to PROJECT_STATE.md):
 | 44 | `requirements.txt` (server) and `requirements-dev.txt` (tests) | The image carries no test tools |
 | 45 | Errors are logged to the console | Django's default prints nothing with DEBUG off |
 
-Decisions for you are in the bug log, section E: the demo seed at every start (FIND-01), how Day 11 runs the tamper demonstration against Docker (FIND-02), a second database user for the audit table (FIND-03), and the external anchor (FIND-04).
+Decisions for you are in the bug log, section E: the demo seed at every start (FIND-01), how Week 12 runs the tamper demonstration against Docker (FIND-02), a second database user for the audit table (FIND-03), and the external anchor (FIND-04).
 
 ---
 
 ## 10. Where this design will fail (tech-lead review)
 
 1. **It is a single-machine deployment, and only that.** One process, one container, in-memory login counting, migrations at start-up, plain HTTP. Each of those is the right choice for a demo on a laptop, and each breaks the moment there are two of anything. The README says so; nothing enforces it.
-2. **Docker is now part of the test surface, and the suite does not run it.** 11 tests check the files Docker reads, but nothing in `pytest` builds the image or starts the stack. A broken `apt`/PyPI mirror, a new `postgres:16-alpine` release or a Docker Desktop update can break `docker compose up` while all 335 tests pass. Today's evidence that the stack works is the manual runs in section 5.
+2. **Docker is now part of the test surface, and the suite does not run it.** 11 tests check the files Docker reads, but nothing in `pytest` builds the image or starts the stack. A broken `apt`/PyPI mirror, a new `postgres:16-alpine` release or a Docker Desktop update can break `docker compose up` while all 335 tests pass. This week's evidence that the stack works is the manual runs in section 5.
 3. **The demo password is the admin password.** Every container start ensures `admin` exists, with `DEMO_PASSWORD`. Anyone who reads `.env` is a superuser, and `.env` is a file people paste into chats.
 4. **"Passwords apply only on the first start" will bite.** It is the most common Docker-PostgreSQL support question, and the only fix that keeps data is psql. Documented, not solved.
 5. **The `X-Forwarded-Proto` trust.** Switch on `DJANGO_HTTPS` with the container reachable directly, and any client can claim it is on HTTPS. Django has no way to tell.
-6. **The image depends on two moving tags.** Reproducible today, not next month.
+6. **The image depends on two moving tags.** Reproducible this week, not next month.
 7. **Image size.** 316 MB, of which ~17 MB is static files (with their `.map` and `.gz` copies) the API needs only for Swagger UI and the admin. Not a problem; a sign that "slim" is relative.
 
 ### Harsh truth
 
-The "done when" is the easiest of the eleven to meet and the easiest to meet badly. `docker compose up` "ran the whole system" within the first 20 minutes, and that version would have shipped a server whose database login was a superuser, whose secret key could be the one printed in `.env.example`, which exposed the admin site to the local network, logged no errors, and would have silently stopped working on a Windows checkout. None of those would have shown up in a demo. What made today worth more than the first `up` was reproducing the failures on purpose (section C of the bug log), not the YAML.
+The "done when" is the easiest of the eleven to meet and the easiest to meet badly. `docker compose up` "ran the whole system" within the first 20 minutes, and that version would have shipped a server whose database login was a superuser, whose secret key could be the one printed in `.env.example`, which exposed the admin site to the local network, logged no errors, and would have silently stopped working on a Windows checkout. None of those would have shown up in a demo. What made this week worth more than the first `up` was reproducing the failures on purpose (section C of the bug log), not the YAML.
 
 The other truth: this is still not deployable to the internet, and it should not be described as "production-ready" in the report. "Containerised, configured through the environment, reproducible on any machine with Docker, and checked by `manage.py check --deploy` behind HTTPS" is what the evidence supports, which is what report section 7 already claims.
 
@@ -583,8 +583,8 @@ The other truth: this is still not deployable to the internet, and it should not
 
 ---
 
-## What Day 11 builds on
+## What Week 12 builds on
 
-Day 11 in the plan: "Bug fixes, clean-up and demonstration script", done when "the full demonstration runs in five minutes without errors". Today's stack starts from nothing in about 9 seconds and every smoke script passes against it. Open for Day 11: the demo client at the site root (report 7, planned since Day 1), how the tamper demonstration reaches the database in Docker (FIND-02), and the decisions in the bug log.
+Week 12 in the plan (the SDLC report's Day 11): "Bug fixes, clean-up and demonstration script", done when "the full demonstration runs in five minutes without errors". This week's stack starts from nothing in about 9 seconds and every smoke script passes against it. Open for Week 12: the demo client at the site root (report 7, planned since Week 2), how the tamper demonstration reaches the database in Docker (FIND-02), and the decisions in the bug log.
 
-Day 11 starts only when you say **continue for day 11**.
+Week 12 starts only when you say **continue for week 12**.

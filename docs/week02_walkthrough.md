@@ -1,10 +1,10 @@
-# FlowGuard Day 1 walkthrough: setup, custom User, Team, Role, JWT login
+# FlowGuard Week 2 walkthrough: setup, custom User, Team, Role, JWT login
 
 **Done when (from the plan):** a user can log in and get a token.
 
 **Status: done and verified.** `alice` logs in at `POST /api/auth/token/`, gets an access token (15 min) and a refresh token (1 day), and `GET /api/me/` returns her team and roles. 26 automated tests pass. A smoke script against the live server passes 8 of 8 checks. As a clean-room check, the delivered folder was copied into an empty directory and rebuilt from scratch following this document: `makemigrations --check` found no missing migrations, 26 tests passed, and the smoke script passed.
 
-This document covers every step in order, so you can rebuild Day 1 from an empty folder and check each claim yourself. All outputs quoted here were captured during the real build on 13 Dec 2026. Nothing below is invented.
+This document covers every step in order, so you can rebuild Week 2 from an empty folder and check each claim yourself. All outputs quoted here were captured during the real build on 13 Dec 2026. Nothing below is invented.
 
 ---
 
@@ -24,9 +24,9 @@ This document covers every step in order, so you can rebuild Day 1 from an empty
 12. [Step 10: automated tests](#step-10-automated-tests)
 13. [Step 11: proving the tests are not fake (mutation checks)](#step-11-proving-the-tests-are-not-fake-mutation-checks)
 14. [Step 12: deployment check and committing](#step-12-deployment-check-and-committing)
-15. [How to verify Day 1 yourself in 10 minutes](#how-to-verify-day-1-yourself-in-10-minutes)
+15. [How to verify Week 2 yourself in 10 minutes](#how-to-verify-week-2-yourself-in-10-minutes)
 16. [Where this design will fail (tech-lead review)](#where-this-design-will-fail-tech-lead-review)
-17. [What Day 2 builds on](#what-day-2-builds-on)
+17. [What Week 3 builds on](#what-week-3-builds-on)
 
 ---
 
@@ -38,16 +38,16 @@ This document covers every step in order, so you can rebuild Day 1 from an empty
 | Django | **5.2.20 (LTS)**, not 6.1 | The report says "Django 5". 5.2 is the long-term-support line, patched until April 2028, so it outlives the project. Django 6.1.4 is the newest release, but nothing in this project needs it. |
 | DRF | 3.18.3 | Latest; supports Django 5.2. |
 | JWT library | djangorestframework-simplejwt 5.5.1 | Named in the report; latest release. |
-| Env loading | python-dotenv 1.2.4 | Reads `.env` for local dev. Real env vars win, so Docker (Day 10) can override. |
+| Env loading | python-dotenv 1.2.4 | Reads `.env` for local dev. Real env vars win, so Docker (Week 11) can override. |
 | Tests | pytest 9.2.0 + pytest-django 4.14.0 | Named in the report. |
-| Database | SQLite | The report switches to PostgreSQL on Day 9. See the review section for why that is risky. |
+| Database | SQLite | The report switches to PostgreSQL in Week 10. See the review section for why that is risky. |
 | Build order | Custom user model **before** the first `migrate` | Top risk in the report's risk register. Step 8 reproduces what happens if you get this wrong. |
 
 ### Deviations from the SDLC report (deliberate)
 
 1. **`Role.name` is a validated free-text code, not a fixed choices list.** The report lists roles as `(EMPLOYEE, MANAGER, FINANCE, ADMIN)`. Hard-coding those as Django `choices` would mean a new workflow that needs, say, an `HR_PARTNER` role requires a code change and a migration. That breaks NFR6 ("adding a new workflow requires no code change"). So the name is any `UPPER_SNAKE_CASE` code, and the four built-in names live in a `RoleName` constants class.
 2. **Login is rate-limited** (10 attempts per minute per IP). Not in the report. Without it, `/api/auth/token/` allows unlimited password guessing. It has its own problems (see the review section and BUG-02).
-3. **A cross-platform smoke script** (`scripts/smoke_day1.py`) was added so you can check the live server on Windows without bash or curl quoting problems.
+3. **A cross-platform smoke script** (`scripts/smoke_week2.py`) was added so you can check the live server on Windows without bash or curl quoting problems.
 4. **Tests are split** into `tests/test_auth.py` (HTTP and tokens) and `tests/test_accounts.py` (models and seed command). The report only names `test_auth.py`.
 
 ---
@@ -79,13 +79,13 @@ FlowGuard/
 │   ├── test_auth.py        # 14 tests
 │   └── test_accounts.py    # 12 tests (5 are one parametrised test)
 ├── scripts/
-│   └── smoke_day1.py       # checks a running server
+│   └── smoke_week2.py       # checks a running server
 └── docs/
-    ├── DAY1_WALKTHROUGH.md # this file
-    └── DAY1_BUGS.md        # every error hit, cause and fix
+    ├── week02_walkthrough.md # this file
+    └── week02_bugs.md        # every error hit, cause and fix
 ```
 
-The report's structure (`config/`, `accounts/`, `workflows/`, `audit/`, `tests/`) is followed. `workflows/` and `audit/` arrive on Days 2 and 5.
+The report's structure (`config/`, `accounts/`, `workflows/`, `audit/`, `tests/`) is followed. `workflows/` and `audit/` arrive in Weeks 3 and 6.
 
 Not delivered (you create them locally): `.venv/`, `.env`, `db.sqlite3`. They are machine-specific or secret.
 
@@ -129,7 +129,7 @@ python-dotenv==1.2.4
 sqlparse==0.6.1
 ```
 
-**Why pin exact versions:** `Django>=5` today and `Django>=5` in three months can install different code. Pinning makes "works on my machine" mean the same thing on every machine.
+**Why pin exact versions:** `Django>=5` this week and `Django>=5` in three months can install different code. Pinning makes "works on my machine" mean the same thing on every machine.
 
 ---
 
@@ -209,8 +209,8 @@ REST_FRAMEWORK = {
 }
 ```
 
-- **Deny by default.** Every new endpoint added on Days 2 to 9 requires a valid token unless someone deliberately opens it. The login view is open because simplejwt sets `permission_classes = ()` on it.
-- **Session authentication is left out on purpose.** With it, the API would accept both cookies and tokens, and cookie requests bring CSRF rules with them. One auth path is easier to reason about. The cost is that the DRF browsable API cannot log you in; use Swagger (Day 9) or the smoke script.
+- **Deny by default.** Every new endpoint added in Weeks 3 to 10 requires a valid token unless someone deliberately opens it. The login view is open because simplejwt sets `permission_classes = ()` on it.
+- **Session authentication is left out on purpose.** With it, the API would accept both cookies and tokens, and cookie requests bring CSRF rules with them. One auth path is easier to reason about. The cost is that the DRF browsable API cannot log you in; use Swagger (Week 10) or the smoke script.
 
 ### 3.6 Simple JWT (NFR1)
 
@@ -257,7 +257,7 @@ class Role(models.Model):
 ```
 
 - `role_code_validator` accepts `^[A-Z][A-Z0-9_]*$`, so `MANAGER` and `HR_PARTNER` pass while `manager`, `Manager`, `1ADMIN` and `HR PARTNER` are rejected. Tested.
-- Why a model and not a Django `Group`: groups bundle model permissions (`add_user`, `change_team` and so on). A FlowGuard role is a business concept that Day 2's `Transition.allowed_roles` points at directly. A separate model makes that link explicit.
+- Why a model and not a Django `Group`: groups bundle model permissions (`add_user`, `change_team` and so on). A FlowGuard role is a business concept that Week 3's `Transition.allowed_roles` points at directly. A separate model makes that link explicit.
 - `RoleName.EMPLOYEE` etc. are constants. Code should use them instead of typing `"MANAGER"` by hand, where a typo fails silently.
 
 ### User
@@ -275,7 +275,7 @@ class User(AbstractUser):
 - **Extends `AbstractUser`**, so it keeps username, password, email, `is_active`, `is_staff`, `is_superuser` and Django's admin integration.
 - **`team` uses `SET_NULL`**: deleting a team keeps its members (tested). Approval history must survive re-organisations.
 - **`roles` is many-to-many**, because the report says a user may hold several roles (a finance manager holds both MANAGER and FINANCE).
-- **`has_role("MANAGER", "FINANCE")`** means "holds at least one of these". Day 3's permission checks will call it.
+- **`has_role("MANAGER", "FINANCE")`** means "holds at least one of these". Week 4's permission checks will call it.
 
 ---
 
@@ -303,7 +303,7 @@ team field present: True | roles field present: True
 
 ## Step 6: serializer, views, URLs
 
-### Endpoints delivered on Day 1
+### Endpoints delivered in Week 2
 
 | Method | URL | Auth | Returns |
 |---|---|---|---|
@@ -401,7 +401,7 @@ django.db.migrations.exceptions.InconsistentMigrationHistory:
 Migration admin.0001_initial is applied before its dependency accounts.0001_initial on database 'default'.
 ```
 
-On a fresh SQLite database the fix is to delete `db.sqlite3` and migrate again. On a database holding real users there is no clean fix: you are in a hand-written data migration. That is why this rule comes first. Recorded as TRAP-01 in `DAY1_BUGS.md`.
+On a fresh SQLite database the fix is to delete `db.sqlite3` and migrate again. On a database holding real users there is no clean fix: you are in a hand-written data migration. That is why this rule comes first. Recorded as TRAP-01 in `week02_bugs.md`.
 
 ---
 
@@ -473,11 +473,11 @@ What these prove:
 
 ### Throttle check
 
-Twelve rapid wrong-password attempts were sent. The throttle returned **429 from attempt 4**, not attempt 11, because the counter also included the 7 earlier logins from the same IP in that minute, successful ones included. This is BUG-02 in `DAY1_BUGS.md`. The automated test confirms that with a clean counter exactly 10 attempts are allowed and the 11th gets 429.
+Twelve rapid wrong-password attempts were sent. The throttle returned **429 from attempt 4**, not attempt 11, because the counter also included the 7 earlier logins from the same IP in that minute, successful ones included. This is BUG-02 in `week02_bugs.md`. The automated test confirms that with a clean counter exactly 10 attempts are allowed and the 11th gets 429.
 
 ### Cross-platform smoke script
 
-`scripts/smoke_day1.py` repeats the key checks with only the standard library, so it runs the same on Windows. Real output:
+`scripts/smoke_week2.py` repeats the key checks with only the standard library, so it runs the same on Windows. Real output:
 
 ```
 [PASS] TC01 login with valid credentials -> 200 + access + refresh  (HTTP 200)
@@ -576,7 +576,7 @@ All 26 tests passed on the first run. That is a warning sign as much as good new
 System check identified 4 issues (0 silenced).
 ```
 
-All four are HTTPS settings. They are left open on purpose until Day 10 (Docker), because setting HSTS before you know how TLS is terminated can lock browsers out of the site. **They must be closed on Day 10.**
+All four are HTTPS settings. They are left open on purpose until Week 11 (Docker), because setting HSTS before you know how TLS is terminated can lock browsers out of the site. **They must be closed in Week 11.**
 
 ### Missing secret key with DEBUG off
 
@@ -588,18 +588,18 @@ The guard works.
 
 ### Commit (you run this; nothing was committed for you)
 
-The report asks for a commit at the end of each day. Run this yourself so the history is yours:
+The report asks for a commit at the end of each week. Run this yourself so the history is yours:
 
 ```bash
 git init
 git add .
 git status            # check: .env, db.sqlite3 and .venv must NOT be listed
-git commit -m "Day 1: project setup, custom User/Team/Role, JWT login"
+git commit -m "Week 2: project setup, custom User/Team/Role, JWT login"
 ```
 
 ---
 
-## How to verify Day 1 yourself in 10 minutes
+## How to verify Week 2 yourself in 10 minutes
 
 On Windows, in PowerShell from the `FlowGuard` folder:
 
@@ -618,7 +618,7 @@ python manage.py runserver          # leave running
 In a second PowerShell window (activate the venv again):
 
 ```powershell
-python scripts\smoke_day1.py        # expect: All checks passed.
+python scripts\smoke_week2.py        # expect: All checks passed.
 
 # Or by hand:
 $login = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/auth/token/ `
@@ -642,58 +642,58 @@ Note: in Windows PowerShell 5.1, `curl` is an alias for `Invoke-WebRequest` and 
 
 ## Where this design will fail (tech-lead review)
 
-Ordered by how badly each will hurt later. None of these block Day 1's done-when, but several will bite on Days 3 to 10 if ignored.
+Ordered by how badly each will hurt later. None of these block Week 2's done-when, but several will bite in Weeks 4 to 11 if ignored.
 
-### 1. Self-approval is already possible in the data model (hits Day 4)
+### 1. Self-approval is already possible in the data model (hits Week 5)
 
-`bob` is EMPLOYEE **and** MANAGER in Engineering. The report's rule is "a manager can act only on their own team's requests". bob's own request is from his own team, so by that rule **bob can approve his own leave**. Nothing in the report forbids it. Day 4 must add `actor != request.created_by` as an explicit rule, with a test. This is the most likely real security hole in the whole project.
+`bob` is EMPLOYEE **and** MANAGER in Engineering. The report's rule is "a manager can act only on their own team's requests". bob's own request is from his own team, so by that rule **bob can approve his own leave**. Nothing in the report forbids it. Week 5 must add `actor != request.created_by` as an explicit rule, with a test. This is the most likely real security hole in the whole project.
 
 ### 2. "Stateless JWT" is not stateless here
 
-Section 4.6 of the report justifies JWT as "stateless". In practice simplejwt does a database lookup on **every** request to load the user and check `is_active` (test 12 above proves it). So you pay a DB hit per request, as sessions would, **and** you still cannot revoke a stolen refresh token: it stays valid for 24 hours, and there is no logout endpoint. The strongest argument against this design: Django sessions give instant revocation, mature CSRF protection and less code, for a single-backend system with one demo client. JWT is defensible only on the "multiple clients" argument. If you keep it, add simplejwt's `token_blacklist` app with `ROTATE_REFRESH_TOKENS` and `BLACKLIST_AFTER_ROTATION` before Day 10, or be ready to say so in the viva.
+Section 4.6 of the report justifies JWT as "stateless". In practice simplejwt does a database lookup on **every** request to load the user and check `is_active` (test 12 above proves it). So you pay a DB hit per request, as sessions would, **and** you still cannot revoke a stolen refresh token: it stays valid for 24 hours, and there is no logout endpoint. The strongest argument against this design: Django sessions give instant revocation, mature CSRF protection and less code, for a single-backend system with one demo client. JWT is defensible only on the "multiple clients" argument. If you keep it, add simplejwt's `token_blacklist` app with `ROTATE_REFRESH_TOKENS` and `BLACKLIST_AFTER_ROTATION` before Week 11, or be ready to say so in the viva.
 
 ### 3. Three permission systems in one user table
 
-`User` carries Django `is_staff`/`is_superuser`, Django `groups`/`user_permissions` (inherited, unused), **and** FlowGuard `roles`. The admin site trusts `is_staff`; the API (from Day 3) will trust the ADMIN role. They can drift: a user with ADMIN role but `is_staff=False` will see `/api/audit/` but not `/admin/`, and the reverse. Decide on Day 3 and write it down: the ADMIN role is the API's source of truth, and `is_staff` controls the admin site only. Do not sync them with signals; that hides the rule.
+`User` carries Django `is_staff`/`is_superuser`, Django `groups`/`user_permissions` (inherited, unused), **and** FlowGuard `roles`. The admin site trusts `is_staff`; the API (from Week 4) will trust the ADMIN role. They can drift: a user with ADMIN role but `is_staff=False` will see `/api/audit/` but not `/admin/`, and the reverse. Decide in Week 4 and write it down: the ADMIN role is the API's source of truth, and `is_staff` controls the admin site only. Do not sync them with signals; that hides the rule.
 
 ### 4. One team per user
 
-`team` is a single foreign key. A manager who runs two teams, or anyone in a matrix organisation, cannot be modelled. Day 4's rule "manager's team == requester's team" also assumes the manager is a member of the team they manage. Acceptable for the project scope, but say it out loud as a limitation instead of letting an examiner find it.
+`team` is a single foreign key. A manager who runs two teams, or anyone in a matrix organisation, cannot be modelled. Week 5's rule "manager's team == requester's team" also assumes the manager is a member of the team they manage. Acceptable for the project scope, but say it out loud as a limitation instead of letting an examiner find it.
 
-### 5. SQLite until Day 9 means the locking design is untested for 5 days
+### 5. SQLite until Week 10 means the locking design is untested for 5 days
 
-The report's concurrency safety (`select_for_update` on transitions, and the row lock on the latest audit entry) is **ignored by SQLite**: Django documents that `select_for_update()` has no effect there. SQLite locks the whole database on write instead, which hides races rather than testing your handling of them. So the locking code on Days 3 to 7 is never actually exercised, and its bugs will only show up on Day 9. Moving PostgreSQL to Day 2 or 3 (Docker Desktop or a native install on Windows) removes the risk; leaving it is a gamble on the riskiest component.
+The report's concurrency safety (`select_for_update` on transitions, and the row lock on the latest audit entry) is **ignored by SQLite**: Django documents that `select_for_update()` has no effect there. SQLite locks the whole database on write instead, which hides races rather than testing your handling of them. So the locking code in Weeks 4 to 8 is never actually exercised, and its bugs will only show up in Week 10. Moving PostgreSQL to Week 3 or 3 (Docker Desktop or a native install on Windows) removes the risk; leaving it is a gamble on the riskiest component.
 
 ### 6. The login throttle is weaker than it looks
 
 - It is **per IP**, and counts successful logins too. Behind an office NAT, 10 logins per minute is shared by everyone.
-- It stores counters in **LocMemCache**, which is per process. With 4 Gunicorn workers on Day 10 the real limit becomes about 40 per minute, applied inconsistently.
+- It stores counters in **LocMemCache**, which is per process. With 4 Gunicorn workers in Week 11 the real limit becomes about 40 per minute, applied inconsistently.
 - Behind a proxy (Docker or nginx), DRF sees the proxy's IP, so **all users share one bucket** and one attacker locks everyone out. It needs `NUM_PROXIES` and a shared cache (Redis) to be real.
 - It does nothing against slow, distributed password guessing.
 
 ### 7. PBKDF2 at 1,000,000 iterations costs about 200 ms of CPU per login
 
-Measured: 0.20 to 0.21 s per login. That is the point (it slows offline cracking), but it makes the login endpoint a cheap CPU-exhaustion target, and it is why 26 tests take about 10 s. By Day 7, with more user fixtures, the suite will slow down noticeably. Fix: use `MD5PasswordHasher` in tests only, and keep the one PBKDF2 test on the real hasher.
+Measured: 0.20 to 0.21 s per login. That is the point (it slows offline cracking), but it makes the login endpoint a cheap CPU-exhaustion target, and it is why 26 tests take about 10 s. By Week 8, with more user fixtures, the suite will slow down noticeably. Fix: use `MD5PasswordHasher` in tests only, and keep the one PBKDF2 test on the real hasher.
 
 ### 8. One secret signs everything
 
 With `JWT_SIGNING_KEY` unset, `SECRET_KEY` signs sessions, CSRF tokens, password-reset links **and** every JWT. One leak lets an attacker mint a valid token for any user, including admin. Set `JWT_SIGNING_KEY` separately in every non-dev environment; the setting is already wired.
 
-### 9. Role checks will cause N+1 queries on Day 3
+### 9. Role checks will cause N+1 queries in Week 4
 
-`has_role()` runs a query unless roles were prefetched. `request.user` from simplejwt is loaded without prefetching. Day 3's `available_transitions` per request in a list will call it once per row. Cache role names on the user object for the duration of a request.
+`has_role()` runs a query unless roles were prefetched. `request.user` from simplejwt is loaded without prefetching. Week 4's `available_transitions` per request in a list will call it once per row. Cache role names on the user object for the duration of a request.
 
 ### Harsh truth
 
-Day 1 is boilerplate. Every Django tutorial builds this, and nothing here sets the project apart. The project's value, and its viva risk, is entirely in Days 4 to 6: object-level permissions and the hash chain. Spend the saved time there, not on polishing auth.
+Week 2 is boilerplate. Every Django tutorial builds this, and nothing here sets the project apart. The project's value, and its viva risk, is entirely in Weeks 5 to 7: object-level permissions and the hash chain. Spend the saved time there, not on polishing auth.
 
 ---
 
-## What Day 2 builds on
+## What Week 3 builds on
 
 - `Role` rows that `Transition.allowed_roles` will reference.
-- `User.team` for the Day 4 team checks.
+- `User.team` for the Week 5 team checks.
 - `seed_demo` will grow to create the leave-approval workflow.
-- Deny-by-default means every Day 2 endpoint is protected automatically.
+- Deny-by-default means every Week 3 endpoint is protected automatically.
 
-Day 2 starts only when you say **continue**.
+Week 3 starts only when you say **continue**.

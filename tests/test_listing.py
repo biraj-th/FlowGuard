@@ -1,5 +1,5 @@
 """GET /api/requests/: filtering by status, workflow and date, and pagination
-(FR11, Day 9). Every list in the API is paginated the same way."""
+(FR11, Week 10). Every list in the API is paginated the same way."""
 
 from datetime import UTC, datetime
 

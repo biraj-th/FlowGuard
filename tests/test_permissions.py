@@ -9,7 +9,7 @@ ROUTES   every /api/ route x every kind of caller. A route or method missing
          from the table fails test_every_api_route_has_an_access_rule, so no
          endpoint ships without a decision about who may use it.
 ACTIONS  every action x every state x every caller, on an employee's request
-         and on a manager's own request (which ADMIN reviews, Day 5).
+         and on a manager's own request (which ADMIN reviews, Week 6).
 
 The cases that need their own users or workflows follow the tables.
 """
@@ -34,7 +34,7 @@ pytestmark = pytest.mark.django_db
 def people(org, make_user):
     """The org fixture plus three callers who probe the edges of the rules:
     fiona manages the Finance team AND holds FINANCE (report 3.1's "finance
-    manager"); grace is a second FINANCE holder, as in seed_demo (Day 9);
+    manager"); grace is a second FINANCE holder, as in seed_demo (Week 10);
     root has Django's superuser flag and no role at all."""
     return {
         "anon": None,
@@ -192,7 +192,7 @@ ACTION_TABLE = {
         "fiona": (BAD,       ROLE,     ROLE),
         "admin": (BAD,       APPROVED, REJECTED),
     },
-    # Expense approval (Day 8): the same rules, plus the amount picking the route.
+    # Expense approval (Week 9): the same rules, plus the amount picking the route.
     ("expense 85,000", "alice", "DRAFT"): {
         "alice": ("PENDING_MANAGER", BAD, BAD),
         "bob":   (OBJECT,    BAD,      BAD),
@@ -248,7 +248,7 @@ ACTION_TABLE = {
     ("expense 85,000", "frank", "PENDING_FINANCE"): {
         "frank": (BAD,       OBJECT,   OBJECT),    # holds FINANCE, but nobody reviews their own claim
         "grace": (BAD,       APPROVED, REJECTED),  # so a finance office needs two FINANCE holders
-        "fiona": (BAD,       OBJECT,   OBJECT),    # she took the manager step: two steps, two people (Day 9)
+        "fiona": (BAD,       OBJECT,   OBJECT),    # she took the manager step: two steps, two people (Week 10)
         "admin": (BAD,       ROLE,     ROLE),
     },
 }
@@ -364,9 +364,9 @@ def test_user_without_a_starting_role_cannot_create(as_user, make_user, roles, l
 
 
 def test_a_workflow_started_by_managers_needs_no_code_change(as_user, make_user, org, leave_definition):
-    """Day 3 decision D3. Only MANAGER may start it; its creator submits their
+    """Week 4 decision D3. Only MANAGER may start it; its creator submits their
     own draft, a teammate manager may not; and as mona holds MANAGER, the
-    review step goes to ADMIN (Day 5)."""
+    review step goes to ADMIN (Week 6)."""
     leave_definition["name"] = "Hiring request"
     leave_definition["transitions"][0]["allowed_roles"] = [RoleName.MANAGER]
     hiring = create_workflow(leave_definition)
@@ -433,7 +433,7 @@ def test_client_cannot_choose_the_starting_state_or_owner(as_user, org, leave_wo
 
 
 def test_tc07_manager_from_another_team_gets_404(as_user, org, leave_request):
-    """Day 4 'done when': cross-team approval is blocked."""
+    """Week 5 'done when': cross-team approval is blocked."""
     perform_transition(leave_request, "submit", org.alice)  # alice is Engineering
     client = as_user(org.dave)  # dave manages Sales
 
@@ -445,7 +445,7 @@ def test_tc07_manager_from_another_team_gets_404(as_user, org, leave_request):
 
 
 def test_admin_approves_a_managers_own_request(as_user, org, leave_workflow):
-    """Decided after Day 4: each team has one manager, so the role above
+    """Decided after Week 5: each team has one manager, so the role above
     (ADMIN) reviews a manager's own request, and the refusal says so."""
     own = create_request(workflow=leave_workflow, created_by=org.bob, title="bob's leave")
     perform_transition(own, "submit", org.bob)

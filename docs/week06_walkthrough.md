@@ -1,4 +1,4 @@
-# FlowGuard Day 5 walkthrough: ADMIN escalation and the hash-chained audit log
+# FlowGuard Week 6 walkthrough: ADMIN escalation and the hash-chained audit log
 
 **Done when (from the plan):** every action creates a chained entry.
 
@@ -8,7 +8,7 @@
 - The action and its entry are saved in **one transaction**: if the audit write fails, the action is rolled back (TC16, NFR4).
 - Only ADMIN can read the trail (`GET /api/audit/`, `GET /api/audit/{sequence}/`). Nobody can change it through the API (405, TC17) or through Django (`save`, `delete`, `update`, `bulk_update` all refuse).
 - The live smoke script recomputed every hash on the **client side** (20 entries on a fresh database), using only Python's standard library, and every one matched.
-- First, the decision taken after Day 4: **a manager's own request is reviewed by ADMIN**, because each team has exactly one manager.
+- First, the decision taken after Week 5: **a manager's own request is reviewed by ADMIN**, because each team has exactly one manager.
 
 **Test results on the final, shortened code:**
 
@@ -17,11 +17,11 @@
 | SQLite (project default) | **220 passed**, 3 skipped (PostgreSQL-only concurrency tests) |
 | PostgreSQL 16 (sandbox check, not a project change) | **223 passed** |
 
-Day 4 ended at 182 tests; Day 5 ends at 223 (41 more: 39 in the new `tests/test_audit.py`, 2 in `tests/test_permissions.py`).
+Week 5 ended at 182 tests; Week 6 ends at 223 (41 more: 39 in the new `tests/test_audit.py`, 2 in `tests/test_permissions.py`).
 
-All 18 deliberate code breakages (mutations) were caught. The 5 smoke scripts (Days 1 to 5) passed 59 of 59 checks against a live server, with no 500s. The clean-room rebuild (fresh venv, `requirements.txt` only) gives the same 220/3.
+All 18 deliberate code breakages (mutations) were caught. The 5 smoke scripts (Weeks 2 to 6) passed 59 of 59 checks against a live server, with no 500s. The clean-room rebuild (fresh venv, `requirements.txt` only) gives the same 220/3.
 
-**Code review result:** Day 5's application code went from **266 to 262 added lines (−2%)**, net **251 to 237 (−6%)**, with zero regressions. Creating a request went from **17 to 14 queries**. The review also closed a gap: `QuerySet.update()` on audit entries is now refused.
+**Code review result:** Week 6's application code went from **266 to 262 added lines (−2%)**, net **251 to 237 (−6%)**, with zero regressions. Creating a request went from **17 to 14 queries**. The review also closed a gap: `QuerySet.update()` on audit entries is now refused.
 
 **The most important finding:** the report's own locking design for the chain (4.4) **lost 5 of 8 simultaneous writers on PostgreSQL**. It is replaced, with evidence (Step 6).
 
@@ -31,7 +31,7 @@ Every output quoted below was captured during the real build on 13 Dec 2026. The
 
 ## Contents
 
-1. [Decisions taken today (and how to reverse them)](#1-decisions-taken-today-and-how-to-reverse-them)
+1. [Decisions taken this week (and how to reverse them)](#1-decisions-taken-this-week-and-how-to-reverse-them)
 2. [Files added and changed](#2-files-added-and-changed)
 3. [Step 1: ADMIN reviews a manager's own request](#step-1-admin-reviews-a-managers-own-request)
 4. [Step 2: the audit app and the AuditEntry model](#step-2-the-audit-app-and-the-auditentry-model)
@@ -42,23 +42,23 @@ Every output quoted below was captured during the real build on 13 Dec 2026. The
 9. [Step 7: code review and shortening](#step-7-code-review-and-shortening)
 10. [Step 8: full suite after the refactor, and mutation checks](#step-8-full-suite-after-the-refactor-and-mutation-checks)
 11. [Step 9: live run and clean-room rebuild](#step-9-live-run-and-clean-room-rebuild)
-12. [How to verify Day 5 yourself](#how-to-verify-day-5-yourself)
+12. [How to verify Week 6 yourself](#how-to-verify-week-6-yourself)
 13. [Where this design will fail (tech-lead review)](#where-this-design-will-fail-tech-lead-review)
-14. [What Day 6 builds on](#what-day-6-builds-on)
+14. [What Week 7 builds on](#what-week-7-builds-on)
 
 ---
 
-## 1. Decisions taken today (and how to reverse them)
+## 1. Decisions taken this week (and how to reverse them)
 
 | # | Decision | Why | To reverse |
 |---|---|---|---|
-| D1 | **ADMIN reviews a manager's own request** once it is past the draft stage. Drafts are unaffected. | Your decision after Day 4: each team has one manager, and the role above a manager approves. There is no hierarchy model, so the role above is ADMIN. | Empty `ESCALATE_TO` in `workflows/permissions.py`. |
+| D1 | **ADMIN reviews a manager's own request** once it is past the draft stage. Drafts are unaffected. | Your decision after Week 5: each team has one manager, and the role above a manager approves. There is no hierarchy model, so the role above is ADMIN. | Empty `ESCALATE_TO` in `workflows/permissions.py`. |
 | D2 | **The hash covers the fields as one canonical JSON list**, not plain concatenation. | The report's `a \|\| b \|\| c`, taken literally, lets digits slide between fields (DESIGN-01 in the bug log). | Not recommended. |
 | D3 | **A PostgreSQL advisory lock serialises chain writers**, not a lock on the latest row. | The report's row lock lost 5 of 8 concurrent writers (BUG-01). | Not recommended; the test would fail again. |
 | D4 | **Payload values that are not plain JSON become strings** (`Decimal("85000.00")` → `"85000.00"`). | A stored payload must hash exactly as it did when written, on SQLite and PostgreSQL alike. PostgreSQL's `jsonb` rewrites numbers such as `1e20`. | Not recommended. |
 | D5 | **Audited actions: workflow created, request created, every transition.** Users, teams and roles are not audited yet. | The report's FR8 names state changes and "creation of a key record". Role changes are the gap I flag as the top issue below. | Add calls to `write_entry()` where those changes happen. |
 | D6 | **A request's free-form `data` is kept out of the audit log**; `title` and `comment` are kept. | An append-only log can never forget. `data` may hold things like medical reasons; the title and comment are needed to understand the decision. | Add or remove keys in the payload. |
-| D7 | **`GET /api/audit/` and `GET /api/audit/{sequence}/` are added today**, ADMIN only, looked up by sequence number. | The report lists them (4.5) without a day. They let you see today's work, and TC17 needs a URL that can answer 405. `verify` stays on Day 6. | Remove the `audit` route. |
+| D7 | **`GET /api/audit/` and `GET /api/audit/{sequence}/` are added this week**, ADMIN only, looked up by sequence number. | The report lists them (4.5) without a day. They let you see this week's work, and TC17 needs a URL that can answer 405. `verify` stays in Week 7. | Remove the `audit` route. |
 | D8 | **`actor` is empty for system actions** (`seed_demo` creating the leave workflow). | There is no person behind it. | Create a system user instead. |
 
 ---
@@ -76,8 +76,8 @@ Every output quoted below was captured during the real build on 13 Dec 2026. The
 | `audit/admin.py` | Read-only admin page |
 | `audit/migrations/0001_initial.py` | Creates the `audit_auditentry` table |
 | `tests/test_audit.py` | 39 tests (the report's file name, 5.2) |
-| `scripts/smoke_day5.py` | Live check, including client-side hash recomputation |
-| `docs/day05_walkthrough.md`, `docs/day05_bugs.md` | Today's docs |
+| `scripts/smoke_week6.py` | Live check, including client-side hash recomputation |
+| `docs/week06_walkthrough.md`, `docs/week06_bugs.md` | This week's docs |
 
 **Changed**
 
@@ -91,8 +91,8 @@ Every output quoted below was captured during the real build on 13 Dec 2026. The
 | `accounts/permissions.py` | `IsAdminRole`; `IsAdminRoleOrReadOnly` now extends it |
 | `config/settings.py`, `config/urls.py` | `audit` app and its routes |
 | `tests/test_permissions.py`, `test_history.py`, `test_transitions.py` | Escalation tests; 4 tests updated (CHANGE-01) |
-| `scripts/smoke_day4.py` | One expectation updated for the escalation (BUG-04) |
-| `docs/PROJECT_STATE.md` | Day 5 section; snapshot, routes and deviations refreshed |
+| `scripts/smoke_week5.py` | One expectation updated for the escalation (BUG-04) |
+| `docs/PROJECT_STATE.md` | Week 6 section; snapshot, routes and deviations refreshed |
 
 **Migration added:** `audit.0001_initial`. `makemigrations --check`: `No changes detected`.
 
@@ -114,7 +114,7 @@ def effective_roles(approval, allowed):
 
 `allowed` is the set of roles a transition allows, for example `{"MANAGER"}` for `approve`. The function answers "who may do this **on this request**?":
 
-- **Drafts are untouched.** Submitting stays the creator's job (Day 4's rule). Without this line, a manager-started workflow could never be submitted, because `submit` would move to ADMIN (mutation M2 proves a test catches that).
+- **Drafts are untouched.** Submitting stays the creator's job (Week 5's rule). Without this line, a manager-started workflow could never be submitted, because `submit` would move to ADMIN (mutation M2 proves a test catches that).
 - **Past the draft,** each allowed role that the creator also holds is replaced by the role above it. bob holds MANAGER, so on bob's request `{"MANAGER"}` becomes `{"ADMIN"}`. On alice's request (EMPLOYEE only) nothing changes, so ADMIN still **cannot** approve an ordinary employee's request.
 
 Both the engine and `available_transitions` call it, so the action list and the engine never disagree.
@@ -125,7 +125,7 @@ Both the engine and `available_transitions` call it, so the action list and the 
 | dave | approve | bob's request | 404 (other team) |
 | frank | approve | bob's request | 403 (FINANCE is not allowed) |
 | admin | approve | bob's request | **200** |
-| admin | approve | alice's request | 403 (no escalation for employees; the Day 4 role matrix test `admin-approve-403` still holds) |
+| admin | approve | alice's request | 403 (no escalation for employees; the Week 5 role matrix test `admin-approve-403` still holds) |
 | bo (EMPLOYEE + MANAGER + ADMIN) | approve | bo's own request | 403 `not_permitted_on_request`: nobody reviews their own request |
 
 **Cost:** the list endpoint needs every creator's roles. One prefetch (`created_by__roles`) keeps it constant: 5 queries for any number of requests (was 4).
@@ -185,7 +185,7 @@ class AuditEntry(models.Model):
 | `AuditEntry.objects.filter(...).update(...)` | `AppendOnlyQuerySet.update` |
 | `AuditEntry.objects.bulk_update(...)` | same (Django calls `update()` inside it) |
 | `AuditEntry.objects.all().delete()` | `AppendOnlyQuerySet.delete` |
-| Raw SQL (`UPDATE audit_auditentry ...`) | **Nothing in Django.** The hash no longer matches, and Day 6's verifier reports it. |
+| Raw SQL (`UPDATE audit_auditentry ...`) | **Nothing in Django.** The hash no longer matches, and Week 7's verifier reports it. |
 
 The last row is the point of the whole design: Django can refuse its own code paths, but anyone with database access can bypass Django. The chain does not **prevent** that; it makes it **detectable**.
 
@@ -289,8 +289,8 @@ All three calls go through `write_entry()`, inside the same transaction as the c
 
 Three details worth understanding:
 
-- **`workflow_definition_sha256`** is the hash of the workflow's rules at that moment. Workflows lock once they have requests (Day 3), so this records the exact rules each request runs under, **even for a workflow built by hand in the admin site**, which does not go through `create_workflow()`.
-- **`acting_roles` and `actor_team`** record what history cannot prove later (Day 4 LATENT-03): bob approved **as MANAGER**, while in **Engineering**. If bob moves teams next year, the entry still says what was true then.
+- **`workflow_definition_sha256`** is the hash of the workflow's rules at that moment. Workflows lock once they have requests (Week 4), so this records the exact rules each request runs under, **even for a workflow built by hand in the admin site**, which does not go through `create_workflow()`.
+- **`acting_roles` and `actor_team`** record what history cannot prove later (Week 5 LATENT-03): bob approved **as MANAGER**, while in **Engineering**. If bob moves teams next year, the entry still says what was true then.
 - **Not in the payload:** the request's `data` (D6).
 
 A real entry from the live run, bob approving alice's request (hashes shortened here to their first 12 characters):
@@ -325,7 +325,7 @@ The admin site lists entries read-only under **Audit entries**.
 
 ## Step 6: tests (baseline), including the PostgreSQL failure
 
-**Starting point:** Day 4's suite, unchanged: `181 passed, 1 skipped`.
+**Starting point:** Week 5's suite, unchanged: `181 passed, 1 skipped`.
 
 **After the ADMIN rule:** 4 tests failed exactly as predicted (CHANGE-01): two query counts went up by one, and two outcomes changed because the step now belongs to ADMIN. Updated with comments; two new tests added. `183 passed, 1 skipped`.
 
@@ -357,7 +357,7 @@ mutation M17 (advisory lock removed):      2 failed
 
 | Area | Tests |
 |---|---|
-| Day 5 "done when": workflow, request, submit, approve give 4 linked entries | `test_every_action_creates_a_chained_entry` |
+| Week 6 "done when": workflow, request, submit, approve give 4 linked entries | `test_every_action_creates_a_chained_entry` |
 | TC11: one transition, exactly one entry | `test_tc11_each_transition_creates_exactly_one_entry` |
 | Transition payload: who, how (acting roles, team), why (comment) | `test_transition_entry_records_who_how_and_why` |
 | Request payload: amount as text, rules fingerprint, no `data` | `test_request_entry_pins_the_rules_and_keeps_out_free_form_data` |
@@ -391,7 +391,7 @@ mutation M17 (advisory lock removed):      2 failed
 
 ### How much was simplified
 
-Non-blank application lines added since Day 4 (`accounts`, `workflows`, `audit`, `config`; migrations, tests, scripts and docs not counted):
+Non-blank application lines added since Week 5 (`accounts`, `workflows`, `audit`, `config`; migrations, tests, scripts and docs not counted):
 
 | | Before review | After review |
 |---|---|---|
@@ -401,7 +401,7 @@ Non-blank application lines added since Day 4 (`accounts`, `workflows`, `audit`,
 | Queries to create a request | 17 | **14** |
 | Files in `audit/` | 9 | 8 (`signals.py` gone) |
 
-**Harsh read:** −2% is small, again. Most of today's code is new and necessary (a model, a service, an API), and the review traded a few lines for a real gain: the model grew by 7 lines to block `QuerySet.update()`, which the first version left open. The −6% net comes mostly from removing duplication in Day 2's permission class.
+**Harsh read:** −2% is small, again. Most of this week's code is new and necessary (a model, a service, an API), and the review traded a few lines for a real gain: the model grew by 7 lines to block `QuerySet.update()`, which the first version left open. The −6% net comes mostly from removing duplication in Week 3's permission class.
 
 ### What was deliberately NOT shortened
 
@@ -448,7 +448,7 @@ Non-blank application lines added since Day 4 (`accounts`, `workflows`, `audit`,
 
 ## Step 9: live run and clean-room rebuild
 
-Fresh SQLite database, `migrate`, `seed_demo`, dev server, then all 5 smoke scripts in order (Days 1 to 4 create the 19 entries after `seed_demo`'s first one). Day 5's output:
+Fresh SQLite database, `migrate`, `seed_demo`, dev server, then all 5 smoke scripts in order (Weeks 2 to 5 create the 19 entries after `seed_demo`'s first one). Week 6's output:
 
 ```
 [PASS] create, submit, approve -> 3 new entries, each by the right person  ([('request.created', 'alice'), ('request.transitioned', 'alice'), ('request.transitioned', 'bob')])
@@ -477,13 +477,13 @@ All checks passed.
 
 The fifth check matters most: the script recomputes every hash **itself**, from the JSON the API returns, using only `hashlib` and `json`. Anyone can verify the chain without trusting the server's code.
 
-The first live run caught BUG-04: Day 4's script still expected Day 4's error code for bob's own approval. After the fix, on a fresh database: Day 1 8/8, Day 2 7/7, Day 3 10/10, Day 4 14/14, Day 5 20/20 (59/59). Server log: no 500s.
+The first live run caught BUG-04: Week 5's script still expected Week 5's error code for bob's own approval. After the fix, on a fresh database: Week 2 8/8, Week 3 7/7, Week 4 10/10, Week 5 14/14, Week 6 20/20 (59/59). Server log: no 500s.
 
-**Clean-room:** empty directory, fresh venv from `requirements.txt` only (no new dependency today), `migrate`, `makemigrations --check`, `check`, suite: `220 passed, 3 skipped`.
+**Clean-room:** empty directory, fresh venv from `requirements.txt` only (no new dependency this week), `migrate`, `makemigrations --check`, `check`, suite: `220 passed, 3 skipped`.
 
 ---
 
-## How to verify Day 5 yourself
+## How to verify Week 6 yourself
 
 PowerShell, from the `FlowGuard` folder, with the venv active:
 
@@ -497,10 +497,10 @@ python manage.py runserver
 Second window:
 
 ```powershell
-python scripts\smoke_day5.py  # expect: All checks passed
+python scripts\smoke_week6.py  # expect: All checks passed
 ```
 
-Note on an **existing** development database: workflows and requests created before today have no audit entries, because the log starts today. The chain still starts correctly from the first new action. For a clean demo, delete `db.sqlite3`, then `migrate` and `seed_demo`.
+Note on an **existing** development database: workflows and requests created before this week have no audit entries, because the log starts this week. The chain still starts correctly from the first new action. For a clean demo, delete `db.sqlite3`, then `migrate` and `seed_demo`.
 
 By hand, as admin:
 
@@ -528,30 +528,30 @@ In the admin site: **Audit → Audit entries** is read-only. Open an entry: ther
 
 ## Where this design will fail (tech-lead review)
 
-1. **The most dangerous action in the system is not audited.** Giving a user the ADMIN or MANAGER role, moving them between teams, or creating a user happens in the admin site and `seed_demo`, and none of it writes an entry. An insider who grants themselves MANAGER, approves a friend's request and removes the role again leaves only the approval in the log: signed by a "manager", with nothing showing how they became one. The chain makes **recorded** events tamper-evident; it says nothing about events that were never recorded. **This is the biggest gap after today, and it should be closed before the Day 6 demo claims "every action is audited".**
+1. **The most dangerous action in the system is not audited.** Giving a user the ADMIN or MANAGER role, moving them between teams, or creating a user happens in the admin site and `seed_demo`, and none of it writes an entry. An insider who grants themselves MANAGER, approves a friend's request and removes the role again leaves only the approval in the log: signed by a "manager", with nothing showing how they became one. The chain makes **recorded** events tamper-evident; it says nothing about events that were never recorded. **This is the biggest gap after this week, and it should be closed before the Week 7 demo claims "every action is audited".**
 2. **Editing a workflow in the admin site is not audited** (renaming, activating, adding transitions before first use). Each request's fingerprint shows which rules it ran under, but not who changed them or when.
-3. **ADMIN now holds every key.** ADMIN defines the workflows, approves managers' requests (today's decision), reads the audit trail and, on Day 6, verifies it. A single admin account can approve its own team lead's leave and is also the only reader of the record of that approval. Real separation of duties would give "auditor" its own role. The report's four roles do not allow it.
+3. **ADMIN now holds every key.** ADMIN defines the workflows, approves managers' requests (this week's decision), reads the audit trail and, in Week 7, verifies it. A single admin account can approve its own team lead's leave and is also the only reader of the record of that approval. Real separation of duties would give "auditor" its own role. The report's four roles do not allow it.
 4. **A complete rewrite is undetectable** (the report says so, 4.4). Someone with database access can rewrite every entry from the tampered one onwards and recompute every hash. Only anchoring (publishing the latest hash somewhere the attacker cannot reach) closes this.
 5. **One lock for the whole system.** Every audited action, by every user, commits one after another while it holds the chain lock. At this project's scale that costs nothing. At hundreds of actions a second it becomes the ceiling, and a slow transaction holding the lock stalls everyone.
 6. **Free text is stored forever.** `title` and `comment` go into an append-only log that, by design, can never forget. If someone writes "chemotherapy" in a leave comment, it is there for good. Keeping `data` out was deliberate; keeping comments in is a trade-off you should consciously accept.
-7. **The database itself still allows UPDATE and DELETE** on the audit table. Day 9/10 should revoke those privileges from the application's database user, so that tampering needs a different, more privileged account.
-8. **`/api/audit/` returns everything.** It grows with every action and is not paginated until Day 9.
+7. **The database itself still allows UPDATE and DELETE** on the audit table. Week 10/11 should revoke those privileges from the application's database user, so that tampering needs a different, more privileged account.
+8. **`/api/audit/` returns everything.** It grows with every action and is not paginated until Week 10.
 9. **SQLite under concurrent use** can fail a request with "database is locked". It never forks the chain, but a demo with two people clicking at once can show an error.
 
 ### Harsh truth
 
-The report's chain design had two flaws that would have reached production: a hash formula that is ambiguous if taken literally, and a lock that lost most simultaneous writers on the very database the report chose for its "row-level locking". Both are fixed, with tests. But today's real limitation is **coverage, not cryptography**. A perfectly chained log of the wrong events proves nothing about the events that matter most. Until role changes are audited, "every action is recorded" is not true, and an examiner who asks "how would you detect an admin who promoted themselves?" will find the gap.
+The report's chain design had two flaws that would have reached production: a hash formula that is ambiguous if taken literally, and a lock that lost most simultaneous writers on the very database the report chose for its "row-level locking". Both are fixed, with tests. But this week's real limitation is **coverage, not cryptography**. A perfectly chained log of the wrong events proves nothing about the events that matter most. Until role changes are audited, "every action is recorded" is not true, and an examiner who asks "how would you detect an admin who promoted themselves?" will find the gap.
 
-### Decision for you (not blocking Day 6)
+### Decision for you (not blocking Week 7)
 
-Should Day 6 also audit **user, team and role changes** (adding a user to a role, changing a user's team, creating users)? It is about half a day: a `write_entry()` call in the admin site's save paths and in `seed_demo`, with tests. My recommendation: **yes, as the first step of Day 6**, because the tamper demonstration is much weaker if the most important events are missing from the chain.
+Should Week 7 also audit **user, team and role changes** (adding a user to a role, changing a user's team, creating users)? It is about half a day: a `write_entry()` call in the admin site's save paths and in `seed_demo`, with tests. My recommendation: **yes, as the first step of Week 7**, because the tamper demonstration is much weaker if the most important events are missing from the chain.
 
 ---
 
-## What Day 6 builds on
+## What Week 7 builds on
 
 - `entry_hash(entry)` recomputes any stored entry's hash, and `GENESIS_HASH` is the first `prev_hash`. `verify_chain()` walks entries in `sequence` order and checks both, reporting the first broken entry (FR10).
-- `test_raw_sql_gets_past_django_but_not_past_the_hash` already shows the tamper scenario that Day 6 turns into an endpoint (`GET /api/audit/verify/`) and a demonstration (TC13, TC14).
+- `test_raw_sql_gets_past_django_but_not_past_the_hash` already shows the tamper scenario that Week 7 turns into an endpoint (`GET /api/audit/verify/`) and a demonstration (TC13, TC14).
 - The audit API is in place; `verify` becomes one more action on the same viewset.
 
-Day 6 starts only when you say **continue for day 6**.
+Week 7 starts only when you say **continue for week 7**.

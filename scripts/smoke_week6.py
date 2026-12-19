@@ -1,9 +1,9 @@
 """
-Day 5 smoke test against a RUNNING dev server (after `seed_demo`).
+Week 6 smoke test against a RUNNING dev server (after `seed_demo`).
 Standard library only; works on Windows, macOS and Linux.
 
     python manage.py runserver          # terminal 1
-    python scripts/smoke_day5.py        # terminal 2
+    python scripts/smoke_week6.py        # terminal 2
 
 Checks that every action writes a chained audit entry, that only ADMIN can
 read the trail and nobody can change it through the API, and that a
@@ -70,7 +70,7 @@ def main():
         token[user] = body["access"]
 
     def audit():
-        """The whole chain, page by page (paginated since Day 9)."""
+        """The whole chain, page by page (paginated since Week 10)."""
         entries, url = [], f"{api}/audit/?page_size=100"
         while url:
             page = call("GET", url, token=token["admin"])[1]
@@ -82,7 +82,7 @@ def main():
         return call("POST", f"{api}/requests/{rid}/transition/", body, token[user])
 
     _, workflows = call("GET", f"{api}/workflows/", token=token["alice"])
-    leave = next(w for w in workflows["results"] if w["name"] == "Leave approval")  # paginated (Day 9)
+    leave = next(w for w in workflows["results"] if w["name"] == "Leave approval")  # paginated (Week 10)
 
     def create(user, title):
         _, body = call("POST", f"{api}/requests/", {"workflow": leave["id"], "title": title}, token[user])
@@ -102,7 +102,7 @@ def main():
           approve.get("acting_roles") == ["MANAGER"] and approve.get("actor_team") == "Engineering",
           f"{approve.get('acting_roles')}, {approve.get('actor_team')}")
 
-    first = entries[0]  # since Day 6, seed_demo's roles come first (on older databases its workflow)
+    first = entries[0]  # since Week 7, seed_demo's roles come first (on older databases its workflow)
     check("entry 1 (made by seed_demo) starts from the genesis hash, system actor",
           first["prev_hash"] == GENESIS and first["actor"] is None and first["action"].endswith(".created"),
           f"#{first['sequence']} {first['action']}")

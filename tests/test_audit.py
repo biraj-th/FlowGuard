@@ -1,4 +1,4 @@
-"""Day 5: the hash-chained audit log (SDLC report 4.4; FR8, FR9, NFR3, NFR4).
+"""Week 6: the hash-chained audit log (SDLC report 4.4; FR8, FR9, NFR3, NFR4).
 TC numbers refer to section 6.2 of the report."""
 
 import threading
@@ -37,12 +37,12 @@ def assert_chain_intact(entries):
         assert entry.hash == entry_hash(entry)
 
 
-# --- Day 5 'done when': every action creates a chained entry ----------------------
+# --- Week 6 'done when': every action creates a chained entry ----------------------
 
 
 def test_every_action_creates_a_chained_entry(as_user, org, leave_workflow):
     """Workflow created (fixture), request created, submitted, approved: four
-    actions, four entries, each pointing at the one before. Since Day 6 the
+    actions, four entries, each pointing at the one before. Since Week 7 the
     org fixture's users, teams and roles come first in the chain."""
     body = {"workflow": leave_workflow.pk, "title": "x"}
     created = as_user(org.alice).post(REQUESTS, body, format="json")
@@ -210,7 +210,7 @@ def test_entries_cannot_be_changed_or_deleted_through_django(org, leave_request,
     entry.payload = {"forged": True}
 
     # Savepoint: Django runs some of these inside its own atomic block, and
-    # an error there would break the test's transaction (day03_bugs BUG-02).
+    # an error there would break the test's transaction (week04_bugs BUG-02).
     with pytest.raises(AuditImmutableError), transaction.atomic():
         attempt(entry)
 
@@ -218,7 +218,7 @@ def test_entries_cannot_be_changed_or_deleted_through_django(org, leave_request,
 
 
 def test_raw_sql_gets_past_django_but_not_past_the_hash(org, leave_request):
-    """The one path Django cannot block. Day 6's verify_chain() exists for
+    """The one path Django cannot block. Week 7's verify_chain() exists for
     exactly this; here we only show the stored hash no longer matches."""
     entry = chain()[-1]
     with connection.cursor() as cursor:
@@ -238,7 +238,7 @@ def test_admin_reads_the_chain_in_order(as_user, org, leave_request, django_asse
     perform_transition(leave_request, "submit", org.alice)
     client = as_user(org.admin)
 
-    with django_assert_num_queries(3):  # admin's roles + count (Day 9 pagination) + entries with actors
+    with django_assert_num_queries(3):  # admin's roles + count (Week 10 pagination) + entries with actors
         response = client.get(AUDIT, {"page_size": 100})
 
     assert response.status_code == 200
@@ -274,7 +274,7 @@ def test_admin_site_shows_the_trail_read_only(org, leave_request):
 
 postgresql_only = pytest.mark.skipif(
     connection.vendor != "postgresql",
-    reason="SQLite allows one writer at a time; runs on PostgreSQL, the default since Day 9.",
+    reason="SQLite allows one writer at a time; runs on PostgreSQL, the default since Week 10.",
 )
 
 
@@ -320,7 +320,7 @@ def test_concurrent_writers_never_fork_or_lose_the_chain(org, leave_workflow):
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_first_entries_on_an_empty_chain(org):
     """With no entry yet there is no row to lock at all."""
-    with connection.cursor() as cursor:  # the org's account entries (Day 6) must go first
+    with connection.cursor() as cursor:  # the org's account entries (Week 7) must go first
         cursor.execute("DELETE FROM audit_auditentry")
 
     def first(i):

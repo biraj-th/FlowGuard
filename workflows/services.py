@@ -1,5 +1,5 @@
 """
-Workflow service layer (Day 2).
+Workflow service layer (Week 3).
 
 Business rules live here as plain functions so the API, the admin site,
 seed_demo and the tests all go through the same code (SDLC report, 4.1).
@@ -10,14 +10,14 @@ seed_demo and the tests all go through the same code (SDLC report, 4.1).
     workflow_problems(workflow)            -> list[str]
     create_request(...)                    -> Request    (starts in the initial state, FR4)
 
-    choose_transition(request, name, ...)  -> (Transition, acting roles)   (Day 8)
+    choose_transition(request, name, ...)  -> (Transition, acting roles)   (Week 9)
     perform_transition(request, name, user)  -> Request  (atomic)
-    transitions_allowing(roles)              -> list[Transition]   (Day 8)
+    transitions_allowing(roles)              -> list[Transition]   (Week 9)
 
-Day 3 adds perform_transition(); Day 4 adds the object-level check and
-RequestHistory to it; Day 5 writes an audit entry for every workflow
+Week 4 adds perform_transition(); Week 5 adds the object-level check and
+RequestHistory to it; Week 6 writes an audit entry for every workflow
 created, request created and transition, in the same transaction as the
-change itself (NFR4). Day 8 routes on conditions (conditions.py): of the
+change itself (NFR4). Week 9 routes on conditions (conditions.py): of the
 transitions with the asked name, the engine takes the one whose condition
 the request meets, so "approve" can lead to different states (an expense
 above the limit goes to finance).
@@ -168,7 +168,7 @@ def validate_definition(defn: dict, role_names: set[str]) -> list[str]:
 
     # Same action name from the same state must be told apart by conditions,
     # otherwise the engine would have to guess which one applies; and every
-    # value must fit exactly one of them (Day 8).
+    # value must fit exactly one of them (Week 9).
     errors += field_type_errors(valid)
     for (src, tname), twins in groups.items():
         if len(twins) < 2:
@@ -210,7 +210,7 @@ def known_roles() -> set[str]:
 
 def transitions_allowing(roles) -> list[Transition]:
     """Transitions that any of `roles` may perform: those roles cannot be
-    deleted while these exist (signals.py, Day 8)."""
+    deleted while these exist (signals.py, Week 9)."""
     return list(
         Transition.objects.filter(allowed_roles__in=roles)
         .select_related("workflow", "from_state", "to_state")
@@ -348,7 +348,7 @@ def create_request(
 ) -> Request:
     """Create a request in the workflow's initial state (FR4).
 
-    WHO may create requests (role checks) is decided by the API on Day 3.
+    WHO may create requests (role checks) is decided by the API in Week 4.
     This function only guarantees the request starts in a valid place.
     """
     if not workflow.is_active:
@@ -368,7 +368,7 @@ def create_request(
         amount=amount,
     )
     request.full_clean()
-    # Data only, no code per workflow: the fields its conditions read (Day 8).
+    # Data only, no code per workflow: the fields its conditions read (Week 9).
     missing = input_errors([t["condition"] for t in defn["transitions"]], request)
     if missing:
         raise RequestCreationError(missing)
@@ -390,7 +390,7 @@ def create_request(
 
 
 # ---------------------------------------------------------------------------
-# Transitions (Day 3)
+# Transitions (Week 4)
 # ---------------------------------------------------------------------------
 
 
@@ -449,7 +449,7 @@ def choose_transition(
     """
     state = request.current_state
     # Both ends inside this request's workflow, so a corrupted row can never
-    # move it into another workflow (Day 2 LATENT-02).
+    # move it into another workflow (Week 3 LATENT-02).
     candidates = [
         t for t in outgoing
         if t.name == name and t.workflow_id == request.workflow_id == t.to_state.workflow_id
@@ -496,7 +496,7 @@ def perform_transition(
     # gets InvalidTransition below. (A no-op on SQLite; real on PostgreSQL.)
     # No select_related here: PostgreSQL re-checks a JOIN against the row the
     # first approver just changed, drops it, and .get() raises DoesNotExist
-    # instead of the waiting approver seeing the new state (day03_bugs BUG-04).
+    # instead of the waiting approver seeing the new state (week04_bugs BUG-04).
     request = Request.objects.select_for_update().get(pk=request.pk)
     state = request.current_state
     outgoing = state.outgoing.select_related("to_state").prefetch_related("allowed_roles")
@@ -513,7 +513,7 @@ def perform_transition(
         comment=comment,
     )
     # Also records what history cannot prove later: the team and the roles
-    # the actor acted through at this moment (day04 LATENT-03).
+    # the actor acted through at this moment (week05 LATENT-03).
     write_entry(
         actor=user, action="request.transitioned", entity=request,
         payload={

@@ -1,6 +1,6 @@
-# FlowGuard Day 11 walkthrough: bug fixes, clean-up and the demonstration
+# FlowGuard Week 12 walkthrough: bug fixes, clean-up and the demonstration
 
-This explains every file and command added or changed on Day 11, in the final (reviewed) version, so you can study it and check it yourself. Day 11 in the SDLC report (5.3): **"Bug fixes, clean-up and demonstration script"**, done when **"the full demonstration runs in five minutes without errors."**
+This explains every file and command added or changed in Week 12, in the final (reviewed) version, so you can study it and check it yourself. Week 12 is Day 11 in the SDLC report's plan (5.3): **"Bug fixes, clean-up and demonstration script"**, done when **"the full demonstration runs in five minutes without errors."**
 
 Commands are shown for a Linux or macOS shell. On Windows use PowerShell; `python` and `docker compose` commands are the same.
 
@@ -14,11 +14,11 @@ Commands are shown for a Linux or macOS shell. On Windows use PowerShell; `pytho
 | Met? | **Yes.** From a no-cache image build and an empty database: image built in 14 s, site root answering 8 s later, `python scripts/demo.py` **36 of 36 checks passed in 4.2 s**; 29 s end to end. With the layer cache: 13 s to the site root, demo 6.0 s. Then the demo client in a real browser (headless Chromium): **16 of 16** checks, no console errors and no blocked content. The five minutes are for a person presenting; the machine part takes under a minute. |
 | Demonstration | `scripts/demo.py`, seven acts covering TC01 to TC15 and TC17, including tampering with the audit table directly in PostgreSQL (TC13, TC14) and putting it back exactly |
 | Demo client | `frontend/index.html` at the site root (report 5.2 and 7): log in, create, submit, approve with a comment, filter, page through, and as admin verify the chain |
-| Bug fixes | 6 carried over (empty login rate, weak demo password, Windows-only test failure, unpinned lint rules, tamper demo unreachable in Docker, the image's allow-list), 8 found today; all fixed. See `day11_bugs.md` |
+| Bug fixes | 6 carried over (empty login rate, weak demo password, Windows-only test failure, unpinned lint rules, tamper demo unreachable in Docker, the image's allow-list), 8 found this week; all fixed. See `week12_bugs.md` |
 | Clean-up | `scripts/tamper_demo.py` removed (act 7 does all of it); lint rules pinned; the subprocess helper shared by the tests |
-| Tests | **348 passed on PostgreSQL** (335 on Day 10, +13); **343 passed, 5 skipped on SQLite**; branch coverage 97% (PostgreSQL), 96% (SQLite); `ruff check .` clean |
+| Tests | **348 passed on PostgreSQL** (335 in Week 11, +13); **343 passed, 5 skipped on SQLite**; branch coverage 97% (PostgreSQL), 96% (SQLite); `ruff check .` clean |
 | Mutation check | **90 of 90** caught (81 old, of which K7 retargeted, and 9 new, E1 to E9) |
-| Code lines in today's files | 1,096 at the start, 1,676 after the build, **1,671 after the review** (section 7) |
+| Code lines in this week's files | 1,096 at the start, 1,676 after the build, **1,671 after the review** (section 7) |
 
 ---
 
@@ -30,7 +30,7 @@ python scripts/demo.py                         browser: http://localhost:8000/
    |  grace, admin (6 logins)                     |     + Content-Security-Policy (config/views.py)
    v                                              v
 +------------------------------- web (gunicorn, Django) -------------------------------+
-|   /api/...  the same API as Day 10; nothing in the engine changed today                |
+|   /api/...  the same API as Week 11; nothing in the engine changed this week                |
 +----------------------------------------------------------------------------------------+
    |
    |  act 7 only: docker compose exec -T db psql -U postgres -d flowguard
@@ -38,7 +38,7 @@ python scripts/demo.py                         browser: http://localhost:8000/
 +------------------------------- db (PostgreSQL 16) -----------------------------------+
 ```
 
-Day 11 adds two ways to *show* the system, and no new API. Both talk to the API exactly as any client would: the demo client shows whatever `available_transitions` the server offers, and the script checks status codes and states the server returns. Only act 7 goes around the API, on purpose.
+Week 12 adds two ways to *show* the system, and no new API. Both talk to the API exactly as any client would: the demo client shows whatever `available_transitions` the server offers, and the script checks status codes and states the server returns. Only act 7 goes around the API, on purpose.
 
 ---
 
@@ -75,7 +75,7 @@ async function api(method, path, body, retry = true) {
 
 **The page decides nothing.** The action buttons are the request's `available_transitions`, as computed by the server for this user. The amount box appears only for workflows whose conditions read `amount` (it looks at the workflow's transitions, not at the name "Expense"). The audit section is hidden for non-admins, but that is cosmetic: the API answers 403 to them anyway.
 
-**Three details worth knowing** (each was a bug today, see `day11_bugs.md`):
+**Three details worth knowing** (each was a bug this week, see `week12_bugs.md`):
 
 - Forms are read through `form.elements`, because `form.title` is the form's own tooltip, not the Title field (BUG-05).
 - `showDetail(id)` fetches first, then draws only `if (selectedId === id)`: a slow answer for a row clicked earlier is dropped instead of being mixed into the panel (BUG-07).
@@ -105,11 +105,11 @@ def demo_client(request):
 
 ### 3.3 `config/urls.py` (changed)
 
-The Day 10 redirect (`/` to `/api/docs/`) is replaced by `path("", demo_client, name="demo-client")`. Swagger UI is one click away, linked in the page's header.
+The Week 11 redirect (`/` to `/api/docs/`) is replaced by `path("", demo_client, name="demo-client")`. Swagger UI is one click away, linked in the page's header.
 
 ### 3.4 `.dockerignore` (changed)
 
-One line: `!frontend/index.html`. The file denies everything by default (Day 10); without this line the container would answer 500 at the site root while every test passed. `test_the_image_lets_in_the_demo_client` now ties the line to the path the view reads.
+One line: `!frontend/index.html`. The file denies everything by default (Week 11); without this line the container would answer 500 at the site root while every test passed. `test_the_image_lets_in_the_demo_client` now ties the line to the path the view reads.
 
 ### 3.5 `scripts/demo.py` (new): the demonstration
 
@@ -123,7 +123,7 @@ Options: `--base-url` (default `http://127.0.0.1:8000`), `--password`, `--psql` 
 |---|---|---|
 | 1 | alice logs in (tokens), a wrong password is 401, no token is 401; bob's team and roles | FR1, TC01 to TC03 |
 | 2 | alice's leave request: she submits; she cannot approve it (403 `role_not_permitted`); dave, Sales manager, cannot even see it (404); bob is offered exactly approve and reject, approves; approving again is 400 `invalid_transition` | FR4 to FR6, TC04 to TC08 |
-| 3 | bob's own request: bob is refused (it now needs ADMIN), admin approves | Day 5 escalation |
+| 3 | bob's own request: bob is refused (it now needs ADMIN), admin approves | Week 6 escalation |
 | 4 | 30,000 is approved by bob alone; 85,000 goes on to `PENDING_FINANCE`, bob cannot approve that step, grace (FINANCE) does; the history lists alice, bob, grace | FR7, FR12, TC09, TC10, use case 3.4 |
 | 5 | alice's list holds only her requests; dave's holds none of Engineering's; `?status=APPROVED` filters | FR11, TC15 |
 | 6 | one transition adds exactly one audit entry; the chain verifies; PATCH, PUT and DELETE on an entry are 405; alice cannot read the trail | FR8 to FR10, TC11, TC12, TC17 |
@@ -159,7 +159,7 @@ def sql(self, statement, **values):
 
 ### 3.6 `scripts/tamper_demo.py` (removed)
 
-The Day 6 script did the same tampering through Django's own database connection and refused to run with DEBUG off, so it could not run against Docker (day10 FIND-02). Act 7 now covers all its checks. Two scripts rewriting the audit table would be two places to fix on every table change. Its loss: no tamper demonstration on SQLite (use `--no-tamper`). The Day 6 and Day 9 walkthroughs still describe it as it was then.
+The Week 7 script did the same tampering through Django's own database connection and refused to run with DEBUG off, so it could not run against Docker (week11 FIND-02). Act 7 now covers all its checks. Two scripts rewriting the audit table would be two places to fix on every table change. Its loss: no tamper demonstration on SQLite (use `--no-tamper`). The Week 7 and Week 10 walkthroughs still describe it as it was then.
 
 ### 3.7 `accounts/management/commands/seed_demo.py` (changed)
 
@@ -171,11 +171,11 @@ The Day 6 script did the same tampering through Django's own database connection
 "login": os.environ.get("LOGIN_THROTTLE_RATE") or "10/min",
 ```
 
-`or` instead of a default argument: an *empty* value (`LOGIN_THROTTLE_RATE=` in `.env`) now means the default, instead of breaking every login with a `ValueError` (day06 LATENT-12).
+`or` instead of a default argument: an *empty* value (`LOGIN_THROTTLE_RATE=` in `.env`) now means the default, instead of breaking every login with a `ValueError` (week07 LATENT-12).
 
 ### 3.9 `ruff.toml` (new) and `requirements-dev.txt` (changed)
 
-`ruff.toml` fixes which lint rules apply (E, F, W, I, B, UP, SIM; line length 120; migrations excluded), and `requirements-dev.txt` pins `ruff==0.17.7`. Before this, "ruff clean" depended on whichever ruff was installed; with today's version and no configuration it reported 47 findings. Run `ruff check .`.
+`ruff.toml` fixes which lint rules apply (E, F, W, I, B, UP, SIM; line length 120; migrations excluded), and `requirements-dev.txt` pins `ruff==0.17.7`. Before this, "ruff clean" depended on whichever ruff was installed; with this week's version and no configuration it reported 47 findings. Run `ruff check .`.
 
 ### 3.10 `scripts/mutation_check.py` (changed)
 
@@ -216,7 +216,7 @@ python scripts/demo.py                   # 36 checks; exit status 0
 # open http://localhost:8000/ and repeat a step by hand
 ```
 
-What you should see (excerpt from today's run against Docker):
+What you should see (excerpt from this week's run against Docker):
 
 ```
 == Act 2: a leave request, and who may act on it (FR4-FR6, TC04-TC08) ==
@@ -240,11 +240,11 @@ What you should see (excerpt from today's run against Docker):
 
 Run it twice in a row and the second run pauses about 50 seconds at a login (the limit); it then passes. Without Docker: `PGPASSWORD=... python scripts/demo.py --psql "psql -h localhost -U flowguard -d flowguard"` against `runserver`, or `--no-tamper`.
 
-A screenshot of the client after the browser check (admin's view, an 85,000 claim approved by bob and grace, the chain verified) is in the project files: `screenshots/day11_demo_client.png`.
+A screenshot of the client after the browser check (admin's view, an 85,000 claim approved by bob and grace, the chain verified) is in the project files: `screenshots/week12_demo_client.png`.
 
 ---
 
-## 5. Commands run today
+## 5. Commands run this week
 
 ### Baseline
 
@@ -302,9 +302,9 @@ docker compose logs web | grep -i traceback       nothing
 
 ## 7. Code review: what was shortened and why
 
-Code lines (no blank lines, comments or docstrings; for the HTML page, no comment lines) in the files touched today:
+Code lines (no blank lines, comments or docstrings; for the HTML page, no comment lines) in the files touched this week:
 
-| File | Start of Day 11 | After build | After review |
+| File | Start of Week 12 | After build | After review |
 |---|---|---|---|
 | `frontend/index.html` | – | 353 | **351** |
 | `config/views.py` | – | 19 | 19 |
@@ -330,15 +330,15 @@ What the review changed:
 3. **One `isAdmin()`** instead of the same `roles.includes("ADMIN")` in three places.
 4. **Three bugs fixed** (BUG-06 to 08): the non-atomic restore, the detail-panel race, Enter in the comment box. Two of these added lines.
 5. **The 429 special case went** from the client: DRF's own message is more precise.
-6. **The subprocess helper is shared** (`run_python` in `conftest.py`): `test_accounts.py` and `test_deployment.py` lost their own copies and four imports each, which is why `test_deployment.py` is shorter than this morning despite a new test.
+6. **The subprocess helper is shared** (`run_python` in `conftest.py`): `test_accounts.py` and `test_deployment.py` lost their own copies and four imports each, which is why `test_deployment.py` is shorter than earlier this week despite a new test.
 
-The honest number: the review removed 5 lines from the build, not 12% as on Day 10. Most of today's code is new and had little to shorten; the review's value was the three bugs. The largest single cut was a deletion during the build: `tamper_demo.py` (143 lines) is replaced by act 7.
+The honest number: the review removed 5 lines from the build, not 12% as in Week 11. Most of this week's code is new and had little to shorten; the review's value was the three bugs. The largest single cut was a deletion during the build: `tamper_demo.py` (143 lines) is replaced by act 7.
 
 ---
 
 ## 8. Mutation check
 
-**90 of 90 caught** (`python scripts/mutation_check.py`, exit status 0, 9 min 6 s): the 81 from Days 7 to 10, all still applying (K7 retargeted to the new route), plus E1 to E9:
+**90 of 90 caught** (`python scripts/mutation_check.py`, exit status 0, 9 min 6 s): the 81 from Weeks 8 to 11, all still applying (K7 retargeted to the new route), plus E1 to E9:
 
 ```
 CAUGHT   E1   the page runs any inline script                         2 failed, 341 passed, 5 skipped
@@ -357,9 +357,9 @@ There are no mutants inside `demo.py`'s act 7: mutants run on SQLite, where the 
 
 ---
 
-## 9. Decisions made today
+## 9. Decisions made this week
 
-The four from `day10_bugs.md` section E, taken as recommended (the coordinator passed on your instruction): keep `seed_demo` at every start (FIND-01); the tamper step goes through `docker compose exec db psql`, database unpublished (FIND-02); no second database user now (FIND-03); the external anchor stays out of scope (FIND-04). Decision card: the request-against-audit reconciliation check is **left out**, as you chose; act 7 shows its consequence.
+The four from `week11_bugs.md` section E, taken as recommended (the coordinator passed on your instruction): keep `seed_demo` at every start (FIND-01); the tamper step goes through `docker compose exec db psql`, database unpublished (FIND-02); no second database user now (FIND-03); the external anchor stays out of scope (FIND-04). Decision card: the request-against-audit reconciliation check is **left out**, as you chose; act 7 shows its consequence.
 
 New deviations from the SDLC report (added to PROJECT_STATE.md):
 
@@ -368,7 +368,7 @@ New deviations from the SDLC report (added to PROJECT_STATE.md):
 | 47 | `/` serves the demo client with a hash-based Content-Security-Policy | Report 7 places the client at the root; the policy is not in the report |
 | 48 | The client keeps tokens in memory only; reloading logs out | Storage would outlive the page and be readable by any script |
 | 49 | The demonstration is a script with PASS/FAIL checks (`scripts/demo.py`), plus the client by hand | A demonstration that can fail visibly; it also runs in the test suite |
-| 50 | Act 7 tampers through `docker compose exec db psql` as the database superuser | The database is not published (day10 FIND-02) |
+| 50 | Act 7 tampers through `docker compose exec db psql` as the database superuser | The database is not published (week11 FIND-02) |
 | 51 | `scripts/tamper_demo.py` removed; act 7 replaces it | One place that rewrites the audit table |
 | 52 | `seed_demo` enforces Django's password rules on `DEMO_PASSWORD` | One of the demo users is a superuser |
 | 53 | Lint rules pinned (`ruff.toml`, `ruff==0.17.7`) | "Clean" must mean the same thing on every machine |
@@ -380,12 +380,12 @@ New deviations from the SDLC report (added to PROJECT_STATE.md):
 1. **The client is untested by the suite where it matters.** `pytest` checks the page as text (policy, forbidden calls, paths that exist). Its behaviour, the very thing a demo shows, was checked by hand in Chromium. BUG-02 and BUG-07 would both have passed all 348 tests. Adding Playwright to the project would fix that, at the cost of Node in the toolchain.
 2. **The demonstration's tamper act is a loaded gun.** It rewrites audit rows as the database superuser and trusts `try/finally` to put them back. It is safe on a demo stack; on a stack that other people are using it can collide with their writes (latent 3). It says so in its help, and nothing stops someone from pointing `--psql` at production.
 3. **Ten logins a minute per address will ambush a live demo.** The script uses six. A presenter who runs it, opens the browser and logs in as four users in a row will see "Request was throttled" in front of the audience. Documented; the fix is to wait, which is awkward on stage.
-4. **The hash formula now lives in three places.** If it changes, the server, `smoke_day5.py` and `demo.py` must change together. The scripts would fail loudly, which is the right failure, but it is still duplication.
+4. **The hash formula now lives in three places.** If it changes, the server, `smoke_week6.py` and `demo.py` must change together. The scripts would fail loudly, which is the right failure, but it is still duplication.
 5. **A single HTML file grows badly.** 351 lines is fine. The next feature (rejecting with a required comment, editing a draft, an admin screen for workflows) pushes it towards a framework, and a framework brings a build step the report does not budget for.
 
 ### Harsh truth
 
-"Runs in five minutes without errors" was met in seconds, which says the criterion was too weak, not that the work is strong. A demonstration that prints PASS for every line proves the script agrees with the server; it does not prove either is right. What gives today's run weight is that the same script runs inside the test suite against a fresh database, that act 7 attacks the real table through the real database, and that it prints the two attacks the design does **not** catch instead of hiding them. Present those two `[INFO]` lines; an examiner who knows hash chains will ask about them anyway.
+"Runs in five minutes without errors" was met in seconds, which says the criterion was too weak, not that the work is strong. A demonstration that prints PASS for every line proves the script agrees with the server; it does not prove either is right. What gives this week's run weight is that the same script runs inside the test suite against a fresh database, that act 7 attacks the real table through the real database, and that it prints the two attacks the design does **not** catch instead of hiding them. Present those two `[INFO]` lines; an examiner who knows hash chains will ask about them anyway.
 
 The other truth is about the client. It is a demo client, written defensively (no HTML parsing of API data, no stored tokens, a strict policy), and it found three real bugs only when a browser drove it. That is the argument for end-to-end browser tests, and this project does not have them in its suite.
 
@@ -400,7 +400,7 @@ The other truth is about the client. It is a demo client, written defensively (n
 5. Why does `put_back()` need `psql -1`? Describe the failure without it.
 6. Click request A, then quickly request B, and A's answer arrives last. What did the old `showDetail()` show, and which line prevents it now?
 7. Why are forms read as `form.elements.title` and not `form.title`?
-8. `LOGIN_THROTTLE_RATE=` is in your `.env`. What did that do before today, and why does `or` fix it where a default argument would not?
+8. `LOGIN_THROTTLE_RATE=` is in your `.env`. What did that do before this week, and why does `or` fix it where a default argument would not?
 9. `test_every_path_the_page_calls_exists` resolves the page's paths with `${...}` replaced by `1`. What kind of change does it catch, and what kind does it miss?
 10. The demo passes 36 of 36. Name two things about FlowGuard that are still not proven by that.
 
@@ -408,4 +408,4 @@ The other truth is about the client. It is a demo client, written defensively (n
 
 ## What comes next
 
-Day 11 is the last day in the plan (report 5.3, the eleven-day table). The system, the client, the demonstration and the documents are complete; open items are listed in `day11_bugs.md` section F and in PROJECT_STATE.md.
+Week 12 is the last week of the plan: the SDLC report's eleven build days (5.3) are Weeks 2 to 12 in these logs. The system, the client, the demonstration and the documents are complete; open items are listed in `week12_bugs.md` section F and in PROJECT_STATE.md.
